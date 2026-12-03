@@ -1,5 +1,5 @@
 /**
- * maid-atelier stylesheet guards (issues #1501 and #1742).
+ * maid-atelier stylesheet guards (issues #113, #1501 and #1742).
  *
  * #1501: the skin shipped three Desktop-only rendering defects — the composer
  * backing layer painted above the typed text, the character stage relied on a
@@ -7,6 +7,8 @@
  * and the statistics strip sat outside the dock selectors so its text kept the
  * tertiary label colour. #1742: the body-level top trim painted over the
  * official plugin manager page head, hiding the crumb back to the plugin list.
+ * #113: the same page showed the artwork through its lists, the conversation
+ * tab colors leaked into its own tabs, and the bottom trim covered the last row.
  * Each fix is a single declaration that an unrelated edit could silently undo,
  * so this spec pins the declarations, the precondition that makes the stacking
  * one work, and (for #1742) the cascade the declarations actually produce.
@@ -22,6 +24,7 @@ import { describe, expect, it } from 'vitest'
 // base of import.meta.url is not a file: URL, so resolving from __dirname is
 // the stable form.
 const CSS = readFileSync(resolve(__dirname, '../skins/maid-atelier/patches.css'), 'utf8')
+const SKIN_CSS = readFileSync(resolve(__dirname, '../skins/maid-atelier/skin.css'), 'utf8')
 
 /** The declaration block of the rule whose selector starts a line. */
 function block(selector: string): string {
@@ -235,5 +238,59 @@ describe('maid-atelier desktop titlebar brand svg sizing (#1763)', () => {
     const declarations = block('[data-skin-chrome="titlebar-brand"] svg')
     expect(declarations).toContain('height: 18px')
     expect(declarations).toContain('flex: none')
+  })
+})
+
+describe('maid-atelier plugin manager reading surface (#113)', () => {
+  const panelSheet = 'body:has([data-slot="main"] [data-plugin-panel]) [class*="centerCol"]::before,'
+    + '\nbody:has([data-slot="main"] [data-plugin-detail]) [class*="centerCol"]::before'
+  const panelRoot = 'body:has([data-slot="main"] [data-plugin-panel]) [data-slot="main"] > *,'
+    + '\nbody:has([data-slot="main"] [data-plugin-detail]) [data-slot="main"] > *'
+  const darkPanelRoot = 'body[data-ds-dark-theme]:has([data-slot="main"] [data-plugin-panel]) [data-slot="main"] > *,'
+    + '\nbody[data-ds-dark-theme]:has([data-slot="main"] [data-plugin-detail]) [data-slot="main"] > *'
+  const bottomTrim = 'body:has([data-slot="main"] [data-plugin-panel]) [data-skin-chrome="bottom-trim"],'
+    + '\nbody:has([data-slot="main"] [data-plugin-detail]) [data-skin-chrome="bottom-trim"]'
+
+  it('gives the main column a glass sheet above the artwork and below the page', () => {
+    // Given the plugin manager page occupying the main outlet
+    // When the reading sheet and the page stacking rules are read
+    const sheet = block(panelSheet)
+    // Then the sheet is a non-interactive, blurred reading floor
+    expect(sheet).toContain('background: var(--maid-reading-surface)')
+    expect(sheet).toContain('backdrop-filter: blur(16px) saturate(.95)')
+    expect(sheet).toContain('z-index: 1')
+    expect(sheet).toContain('pointer-events: none')
+    // And the page root sits above it with an opaque base for sticky rows
+    expect(block(panelRoot)).toContain('position: relative')
+    expect(block(panelRoot)).toContain('z-index: 2')
+    expect(block(panelRoot)).toContain('--dsw-alias-bg-base: #f8faff')
+    expect(block(darkPanelRoot)).toContain('--dsw-alias-bg-base: #0d193b')
+  })
+
+  it('defines the reading surface in both themes', () => {
+    // Given the skin's theme token blocks
+    // When the reading surface is resolved
+    // Then light and dark each carry their own readable alpha
+    expect(SKIN_CSS).toMatch(/:root\s*\{[\s\S]*?--maid-reading-surface: #f9fbffc7;/)
+    expect(SKIN_CSS).toMatch(/body\[data-ds-dark-theme\]\s*\{[\s\S]*?--maid-reading-surface: #0a122ac7;/)
+  })
+
+  it('lets the bottom trim yield on the manager page', () => {
+    // Given the fixed 60px bottom band
+    // When the manager page is mounted
+    // Then the band paints nothing, leaving the last row unobscured
+    expect(block(bottomTrim)).toContain('display: none')
+  })
+
+  it('keeps conversation tab colors out of the manager page tabs', () => {
+    // Given the rules that repaint conversation view tabs
+    // When every tab-class selector is inspected
+    const tabSelectors = CSS.split('\n')
+      .filter(line => /\[class\*="tab/.test(line) && line.includes('{'))
+    // Then each is anchored to the conversation tablist in the header
+    expect(tabSelectors).toHaveLength(4)
+    for (const selector of tabSelectors) {
+      expect(selector).toContain('header:has([data-conversation-tabs])')
+    }
   })
 })
