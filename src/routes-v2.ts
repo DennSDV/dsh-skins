@@ -172,17 +172,45 @@ async function serveStylesheet(
   }
 }
 
-/** Serve one static file from inside the skin directory (fail-closed). */
+/**
+ * If-None-Match evaluation for weak asset validators (RFC 9110 weak
+ * comparison): the star wildcard always matches, a comma-separated list
+ * matches on any listed validator, and the weak marker W/ is optional on the
+ * echoed side because clients may or may not preserve it verbatim.
+ */
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (header === undefined) return false
+  const target = etag.replace(/^W\//, '')
+  return header.split(',').some((candidate) => {
+    const trimmed = candidate.trim()
+    return trimmed === '*' || trimmed === etag || trimmed.replace(/^W\//, '') === target
+  })
+}
+
+/**
+ * Serve one static file from inside the skin directory (fail-closed). The
+ * asset is revalidated, never re-downloaded blind: `cache-control: no-cache`
+ * keeps it stored but forces a conditional request, and the weak ETag over
+ * the byte size and the modification time (milliseconds) answers a matching
+ * If-None-Match with a bodyless 304 that reads no bytes at all.
+ */
 function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalogEntry, relPath: string): void {
   const abs = resolveInsideSkin(entry, relPath)
   if (!abs || !existsSync(abs) || !statSync(abs).isFile()) {
     writeJson(res, 404, { ok: false, error: 'asset-not-found' })
     return
   }
+  const stat = statSync(abs)
+  const etag = `W/"${stat.size.toString(16)}-${Math.round(stat.mtimeMs).toString(16)}"`
+  if (ifNoneMatchMatches(req.headers['if-none-match'], etag)) {
+    res.writeHead(304, { etag, 'cache-control': 'no-cache' })
+    res.end()
+    return
+  }
   const mime = MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream'
   const body = readFileSync(abs)
   const size = body.length
-  const headers = { 'content-type': mime, 'cache-control': 'no-store', 'accept-ranges': 'bytes' }
+  const headers = { 'content-type': mime, 'cache-control': 'no-cache', etag, 'accept-ranges': 'bytes' }
   const range = req.headers.range
   if (range !== undefined) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim())

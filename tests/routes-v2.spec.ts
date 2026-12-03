@@ -503,6 +503,56 @@ describe('v2 asset route', () => {
     expect([404, 400]).toContain(res.status)
     await server.close()
   })
+
+  it('revalidates assets with the weak ETag and answers If-None-Match with 304', async () => {
+    writeFixtureSkin('harbor')
+    const server = await serve(makeRoutes())
+    const url = `${SKIN_CENTER_V2_PREFIX}/skins/harbor/assets/bg.png`
+    try {
+      const first = await call(server.port, 'GET', url)
+      expect(first.status).toBe(200)
+      expect(first.headers['cache-control']).toBe('no-cache')
+      const etag = first.headers.etag
+      expect(etag).toBeTypeOf('string')
+      expect(etag).toMatch(/^W\/"[0-9a-f]+-[0-9a-f]+"$/)
+      // Echoed verbatim, echoed with the W/ marker stripped, or the star
+      // wildcard: every one of them answers 304 with no body, carrying the
+      // current ETag and Cache-Control again.
+      for (const sent of [String(etag), String(etag).replace(/^W\//, ''), '*']) {
+        const hit = await call(server.port, 'GET', url, { headers: { 'if-none-match': sent } })
+        expect(hit.status).toBe(304)
+        expect(hit.text).toBe('')
+        expect(hit.headers.etag).toBe(etag)
+        expect(hit.headers['cache-control']).toBe('no-cache')
+      }
+      // A listed validator set that never names the current tag answers 200.
+      const miss = await call(server.port, 'GET', url, { headers: { 'if-none-match': 'W/"deadbeef-0", "dead-beef"' } })
+      expect(miss.status).toBe(200)
+      // The precondition is evaluated before the Range header: a matching
+      // validator on a range request is still a 304.
+      const ranged = await call(server.port, 'GET', url, { headers: { range: 'bytes=1-2', 'if-none-match': String(etag) } })
+      expect(ranged.status).toBe(304)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('returns 200 with the new body when an asset changed under the old ETag', async () => {
+    writeFixtureSkin('harbor')
+    const server = await serve(makeRoutes())
+    const url = `${SKIN_CENTER_V2_PREFIX}/skins/harbor/assets/bg.png`
+    try {
+      const first = await call(server.port, 'GET', url)
+      const oldEtag = String(first.headers.etag)
+      writeFileSync(join(builtin, 'harbor', 'assets', 'bg.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0a, 0x0a]))
+      const stale = await call(server.port, 'GET', url, { headers: { 'if-none-match': oldEtag } })
+      expect(stale.status).toBe(200)
+      expect(stale.headers.etag).not.toBe(oldEtag)
+      expect(stale.headers['content-length']).toBe('6')
+    } finally {
+      await server.close()
+    }
+  })
 })
 
 describe('v2 active selection', () => {
