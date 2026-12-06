@@ -1,23 +1,3 @@
-/**
- * Which profile entry row the skin center binds its settings form to.
- *
- * 0.1.7 addresses configuration as one form per profile entry id, and this
- * package can be installed under two different rows: the family aggregate's
- * generated `web-ui-skin-center` row, or its own standalone bundle row
- * `ui-skin-center` (cordis.patch.yml, and the `name` the plugin exports). The
- * shared forms service carries no package identity, so the only authority on
- * which row is live is the served-namespace list in the describe mirror.
- *
- * Issue #1769 / dsh-skins#17:
- * Under an aggregate install (@linxin666/dsh-web-all), freezing an entry id
- * before the describe mirror answers resulted in binding to 'ui-skin-center',
- * an entry that does not exist in an aggregate profile. The Host answers
- * 'No configurable plugin entry "ui-skin-center"' and settings mutations fail.
- *
- * Deferred binding avoids freezing a guess: until the describe mirror answers,
- * the form degrades to 'unavailable' without issuing silent writes to guessed rows.
- * Once the mirror answers, it binds the row the Host actually serves.
- */
 import type { ConfigForm, ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -27,17 +7,10 @@ import { servedEntryId } from '../src/client/settings-entry-id.ts'
 const bindConfigForm = (settingsEntryIdModule as { boundConfigForm?: typeof import('../src/client/settings-entry-id.ts').boundConfigForm }).boundConfigForm
   ?? ((forms: ConfigForms) => forms.get((settingsEntryIdModule as unknown as { boundEntryId: (f: ConfigForms) => string }).boundEntryId(forms)))
 
-/** Entry id the aggregate's generated row carries. */
 const AGGREGATE_ENTRY_ID = 'web-ui-skin-center'
 
-/** Entry id this package's own standalone bundle row carries. */
 const OWN_ENTRY_ID = 'ui-skin-center'
 
-/**
- * A `configForms` stub that records which entry id was asked for, records mutations,
- * and answers `describe()` from the namespace list a Host would serve. `served: null`
- * models the pre-boot window in which the mirror has no view yet.
- */
 function fakeForms(initialServed: readonly string[] | null) {
   const requested: string[] = []
   const mutations: Array<{ entryId: string; ops: unknown }> = []
@@ -146,7 +119,6 @@ describe('the skin center binds the entry row the Host actually serves', () => {
     expect(requested).toEqual([])
     expect(form.getSnapshot().status).toBe('unavailable')
 
-    // And mutations fail closed rather than writing to a guessed entry id
     const accepted = await form.mutate([{ op: 'set', path: ['skin-wallpaper', 'selection'], value: '123' }])
     expect(accepted).toBe(false)
     expect(mutations).toEqual([])
@@ -189,7 +161,6 @@ describe('the skin center binds the entry row the Host actually serves', () => {
 
   it('does not recurse when a subscriber reads the form while the mirror is unanswered', () => {
     // Given an unanswered mirror and a subscriber that reads the form from
-    // inside its notification (the boot reconcile loop does exactly this)
     const { forms } = fakeForms(null)
     const form = bindConfigForm(forms)
     const listener = vi.fn(() => { form.getSnapshot() })
@@ -197,7 +168,6 @@ describe('the skin center binds the entry row the Host actually serves', () => {
 
     // When the form is read, lazily binding while the mirror is unanswered,
     // Then the read completes instead of recursing bind -> publish -> read
-    // until the stack overflows (which failed the plugin's apply on boot)
     expect(() => form.getSnapshot()).not.toThrow()
     expect(listener).not.toHaveBeenCalled()
   })

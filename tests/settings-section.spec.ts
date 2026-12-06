@@ -1,11 +1,3 @@
-/**
- * Section view over one profile entry's configuration form. 0.1.7 serves ONE
- * form per profile entry, so the skin center's three preference families are
- * sections of that form; this spec pins what the wrapper must preserve —
- * the projection of the parent's value/user/base layers onto its section, the
- * path-addressed writes it queues on the shared form, and the refusal it
- * answers back instead of reporting a success.
- */
 import { describe, expect, it } from 'vitest'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
@@ -16,7 +8,6 @@ interface Parent {
   'skin-custom-theme': { applied?: boolean }
 }
 
-/** A fake entry form publishing one snapshot and recording every queued mutation. */
 function fakeForm(overrides: Partial<ConfigFormSnapshot<unknown>> = {}): {
   form: ConfigForm<unknown>
   mutations: Array<{ ops: readonly SettingsPathOpView[]; expectedRevision: number | undefined }>
@@ -186,7 +177,6 @@ describe('settingsSection', () => {
 
     // When the card binds a section of it
     // Then the section reports unavailable and not writable, so no control
-    // pretends to be savable
     expect(settingsSection<Parent['skin-wallpaper']>(form, 'skin-wallpaper').getSnapshot())
       .toEqual({
         status: 'unavailable',

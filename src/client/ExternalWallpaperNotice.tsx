@@ -1,25 +1,3 @@
-/**
- * External Wallpaper Engine plugin pointer (issue #39, migration round).
- *
- * Wallpaper support no longer ships inside the skin center: it is delegated to
- * `dsh-plugin-wallpaper-engine`. This card leads the skin page beside the
- * delegated-skin cards, so the feature stays discoverable where users look.
- * The plugin is a recommended Workshop item, so the card offers a ONE-CLICK
- * INSTALL through whichever plugin-management face the host publishes
- * (see external-wallpaper-install.ts) and falls back to the copy-command line
- * when the host publishes none.
- *
- * Three states, all driven by the read-only host probe
- * (see src/external-wallpaper.ts):
- *  - not installed, with a management face: the recommended badge plus an
- *    Install button;
- *  - not installed, no face: the copy-command fallback;
- *  - installed: states that wallpapers are configured there, and that an
- *    active wallpaper pauses this card's skin.
- *
- * Nothing renders when the probe cannot be reached, so an older host never
- * shows a false "not installed" prompt.
- */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
@@ -31,21 +9,17 @@ import {
 import css from './skin-center.module.css'
 import { CLIENT_API_BASE } from '../core/api-prefix.ts'
 
-/** Document-relative probe URL (the client base in src/core/api-prefix.ts). */
 const EXTERNAL_WALLPAPER_API = `${CLIENT_API_BASE}/external-wallpaper`
 
-/** The probe payload, as far as this pointer reads it. */
 interface ExternalWallpaperPayload {
   ok?: boolean
   installed?: boolean
   packageName?: string
   repository?: string
   installCommand?: string
-  /** npm spec the one-click install hands to the plugin manager. */
   npm?: string
 }
 
-/** The payload narrowed to what the pointer renders. */
 interface ExternalWallpaperState {
   installed: boolean
   packageName: string
@@ -54,7 +28,6 @@ interface ExternalWallpaperState {
   npm: string
 }
 
-/** Fallbacks used only when the host omits a field. */
 const FALLBACK = {
   packageName: 'dsh-plugin-wallpaper-engine',
   repository: 'https://github.com/elysia395/dsh-wallpaper-engine',
@@ -62,7 +35,6 @@ const FALLBACK = {
   npm: 'dsh-plugin-wallpaper-engine',
 }
 
-/** The copyable command line, used when no management face is available. */
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
@@ -72,12 +44,6 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/**
- * Render the delegated-plugin pointer, or nothing when the probe cannot be
- * reached.
- * @param props - the card's locale seat.
- * @returns the pointer, or null.
- */
 export function ExternalWallpaperNotice({ t }: { t: PropsLocale<'skinCenter'>['t'] }): ReactNode {
   const [state, setState] = useState<ExternalWallpaperState | null>(null)
   const faces = useSyncExternalStore(subscribeWallpaperInstallFaces, getWallpaperInstallFaces)
@@ -106,16 +72,12 @@ export function ExternalWallpaperNotice({ t }: { t: PropsLocale<'skinCenter'>['t
         })
       })
       .catch(() => {
-        // Offline, fenced, or a host without the route: stay silent rather
-        // than claim the plugin is missing.
       })
     return () => { cancelled = true }
   }, [])
 
   if (state === null) return null
 
-  // A manager exists when either face is published; installPluginSpec itself
-  // prefers the official in-process manager.
   const canInstall = faces.native !== null || faces.family !== null
   const spec = state.npm
 
@@ -129,8 +91,6 @@ export function ExternalWallpaperNotice({ t }: { t: PropsLocale<'skinCenter'>['t
       ? cryptoObj.randomUUID()
       : 'skin-center-wallpaper-' + spec
     void installPluginSpec(spec, requestId).then((outcome) => {
-      // 'installed' needs no message: the probe re-reads on the next mount, and
-      // a host that hot-reloads the row reports the new plugin itself.
       if (outcome.kind === 'failed') setError(outcome.message)
     }).finally(() => { setInstalling(false) })
   }
@@ -139,8 +99,6 @@ export function ExternalWallpaperNotice({ t }: { t: PropsLocale<'skinCenter'>['t
     void copyText(state.installCommand).then((ok) => { setNotice(ok ? 'copied' : 'failed') })
   }
 
-  // The same card shape as the delegated-skin row beside it: the plugin's
-  // name, one line naming the state, the body, then the actions.
   return (
     <div className={`${css.card} ${css.pluginLookCard}`} role="status" data-external-wallpaper="">
       <div className={css.cardHead}>

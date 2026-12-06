@@ -1,20 +1,5 @@
 // @vitest-environment jsdom
 
-/**
- * Client API path resolution (issue #2063).
- *
- * The browser half used root-absolute same-origin URLs (/api/skin-center/...).
- * The harness serves the GUI with `<base href="./">`, so behind a reverse proxy
- * that mounts DSH under a path prefix a root-absolute URL resolves against the
- * ORIGIN and the request never reaches the mounted host. The repository-wide
- * convention (issue #1707) is DOCUMENT-RELATIVE client routes: drop the leading
- * slash and let the browser resolve against the document base, while the host
- * keeps its root-absolute registration constant.
- *
- * This spec pins that contract three ways: the client base is derived from the
- * host prefix (drift guard), no root-absolute client literal survives (regression
- * guard), and the relative URLs are the ones actually used at runtime (behavior).
- */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -30,7 +15,6 @@ import { createEffectLedger } from '../src/client/runtime/effect-ledger.ts'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** Every source file under dir (recursive), ts/tsx only. */
 function sourceFiles(dir: string): string[] {
   const out: string[] = []
   for (const name of readdirSync(dir)) {
@@ -43,8 +27,6 @@ function sourceFiles(dir: string): string[] {
 
 describe('CLIENT_API_BASE drift guard', () => {
   it('derives the client base from the host prefix without its leading slash', () => {
-    // The host registration constant stays root-absolute; the client base is
-    // the same path made document-relative. The two cannot drift.
     expect(CLIENT_API_BASE).toBe(SKIN_CENTER_V2_PREFIX.slice(1))
     expect(CLIENT_API_BASE).toBe('api/skin-center/v2')
   })
@@ -57,8 +39,6 @@ describe('CLIENT_API_BASE drift guard', () => {
 
 describe('no root-absolute client literals', () => {
   it('finds no quoted /api/skin-center literal under src/client or the tap adapter', () => {
-    // A quoted string that opens with /api/skin-center is exactly a
-    // root-absolute client route: it would break under a sub-path mount.
     const literal = /['"`]\/api\/skin-center/
     const offenders: string[] = []
     for (const file of [...sourceFiles(join(REPO, 'src', 'client')), join(REPO, 'src', 'tap-index-adapter.ts')]) {

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Backdrop scene marker contracts (#777 follow-up): the mutation-driven
- * conversation-content check coalesces into one check per animation frame,
- * marker/attribute writes are idempotent, and clearing the last backdrop
- * source cancels pending scheduled work.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -25,12 +19,10 @@ function flushFrames(): void {
   for (const callback of pending) callback?.(0)
 }
 
-/** Let the MutationObserver deliver its queued records (macrotask). */
 function deliverMutations(): Promise<void> {
   return new Promise(resolve => { setTimeout(resolve, 0) })
 }
 
-/** Append one active-scrollport message row: what the frost gate keys on. */
 function appendConversationRow(): HTMLElement {
   const scrollport = document.createElement('div')
   scrollport.setAttribute('data-conversation-scroll', '')
@@ -46,7 +38,6 @@ beforeEach(() => {
   document.head.innerHTML = ''
   document.documentElement.removeAttribute(BACKDROP_ACTIVE_ATTR)
   document.documentElement.removeAttribute(CONVERSATION_CONTENT_ATTR)
-  // Reset the module-level per-document observer state from a previous test.
   setSceneBackdropActive(document, 'skin', false)
   setSceneBackdropActive(document, 'wallpaper', false)
 
@@ -89,8 +80,6 @@ describe('backdrop scene content marker', () => {
     const rootSet = vi.spyOn(document.documentElement, 'setAttribute')
     const rootRemove = vi.spyOn(document.documentElement, 'removeAttribute')
 
-    // Streaming-like churn: every batch lands on its own microtask checkpoint
-    // but the whole burst stays inside one animation frame.
     for (let i = 0; i < 30; i++) {
       scrollport.appendChild(document.createElement('div'))
       await Promise.resolve()
@@ -100,7 +89,6 @@ describe('backdrop scene content marker', () => {
 
     flushFrames()
     expect(bodyQuery).toHaveBeenCalledTimes(1)
-    // The marker already matched the desired state: no attribute writes.
     expect(bodySet).not.toHaveBeenCalled()
     expect(bodyRemove).not.toHaveBeenCalled()
     expect(rootSet).not.toHaveBeenCalled()
@@ -128,7 +116,6 @@ describe('backdrop scene content marker', () => {
 
   it('cancels a pending content check and cleans up when the last scene source clears', async () => {
     setSceneBackdropActive(document, 'skin', true)
-    // A second source keeps the scene active until both report inactive.
     setSceneBackdropActive(document, 'wallpaper', true)
     expect(document.documentElement.getAttribute(BACKDROP_ACTIVE_ATTR)).toBe('true')
 
@@ -138,7 +125,6 @@ describe('backdrop scene content marker', () => {
 
     const bodyQuery = vi.spyOn(document.body, 'querySelector')
     setSceneBackdropActive(document, 'skin', false)
-    // One source remains: the scene and its pending check stay alive.
     expect(document.documentElement.getAttribute(BACKDROP_ACTIVE_ATTR)).toBe('true')
     expect(cancelledFrames).toBe(0)
     setSceneBackdropActive(document, 'wallpaper', false)
@@ -150,18 +136,15 @@ describe('backdrop scene content marker', () => {
     expect(document.documentElement.hasAttribute(CONVERSATION_CONTENT_ATTR)).toBe(false)
 
     flushFrames()
-    // The cancelled frame must not re-query the body or resurrect the marker.
     expect(bodyQuery).not.toHaveBeenCalled()
     expect(document.body.hasAttribute(CONVERSATION_CONTENT_ATTR)).toBe(false)
 
-    // Later mutations cannot restart the disposed observer.
     document.body.appendChild(document.createElement('div'))
     await deliverMutations()
     expect(frames.filter(callback => callback !== null)).toHaveLength(0)
   })
 })
 
-/** The follower element the frost rides while a scene is active. */
 function frostFollower(): HTMLElement | null {
   return document.body.querySelector<HTMLElement>('[data-dsh-composer-frost]')
 }
@@ -179,14 +162,10 @@ describe('composer frost follower (#1724)', () => {
     setSceneBackdropActive(document, 'skin', true)
 
     // Then the card is NOT a containing block: the injected sheet carries no
-    // containing-block property for it, which is what used to redirect the
-    // shell's fixed tooltips into the scrollport and jolt the page
     const sheet = document.head.querySelector(`style[${SCENE_NEUTRALIZER_ATTR}]`)?.textContent ?? ''
     expect(sheet).not.toContain('[data-composer-card]')
     expect(sheet).toContain('[data-dsh-composer-frost]')
 
-    // And the frost rides a body-level sibling: empty, inert, and outside the
-    // scrollport that must never grow
     const follower = frostFollower()
     expect(follower?.getAttribute('aria-hidden')).toBe('true')
     expect((follower as HTMLElement).style.pointerEvents).toBe('none')

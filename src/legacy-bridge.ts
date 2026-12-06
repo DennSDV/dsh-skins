@@ -1,22 +1,3 @@
-/**
- * Legacy bridge (issue #506, migration path): ONE-SHOT, THIN. On the first
- * v2 boot it reads the retired dsh-skin machinery's state — the
- * "dsh-skin managed" section of the harness home cordis.patch.yml (where the
- * v1 CLI wrote it; issue #788) with the active profile's cordis.patch.yml
- * probed as a secondary location — migrates the active skin id into the v2
- * selection store (skin-center-active.json), and strips the managed/legacy
- * skin rows so the config watcher's next reload boots without the old
- * bundle. No old runtime is kept: after the migration the managed section
- * is gone for good.
- *
- * Reading the active id without the retired registry:
- *  1. an insert row naming a dsh-client-ui-skin-<id> package → that id;
- *  2. otherwise, with the v2 catalog as the known-id universe: the known id
- *     whose ui-skin-<id> row is NOT disabled inside the managed section
- *     (bundle-wired active skins carried no row of their own);
- *  3. a managed section disabling everything (or no section at all) → stock.
- * @module @linxin666/dsh-client-ui-skin-center/legacy-bridge
- */
 
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -25,10 +6,8 @@ import { readActiveSelection, writeActiveSelection } from './active-state.ts'
 import { resolveHarnessPaths } from './harness-home.ts'
 
 /**
- * Atomic replace: write a sibling temp file then rename over the target, so
- * a crash mid-write can never leave a half-written boot patch and the config
- * watcher only ever sees complete content (ported from the retired
- * skin-switch.ts).
+ * Atomic replace: a sibling temp file renamed over the target keeps a crash
+ * from leaving a partial patch for the config watcher.
  */
 export function writePatchAtomic(filePath: string, next: string): void {
   const dir = dirname(filePath)
@@ -49,27 +28,18 @@ export function writePatchAtomic(filePath: string, next: string): void {
     try {
       rmSync(tmpDir, { recursive: true, force: true })
     } catch {
-      // Preserve the original write failure over a cleanup failure.
     }
     throw error
   }
   try {
     rmSync(tmpDir, { recursive: true, force: true })
   } catch {
-    // The patch was already renamed into place; an empty tmp-dir cleanup
-    // failure must not turn a successful write into an error.
   }
 }
 
 export const MANAGED_START = '# --- dsh-skin managed (auto-generated; do not edit) ---'
 export const MANAGED_END = '# --- end dsh-skin managed ---'
 
-/**
- * Remove every managed skin section (issue #676: a second stray section kept
- * hasLegacyState true and re-ran the migration on each boot). Throws on an
- * unterminated section (a malformed boot patch must fail loudly, never be
- * silently half-written).
- */
 export function stripManaged(patch: string): string {
   let out = patch
   while (true) {
@@ -81,7 +51,6 @@ export function stripManaged(patch: string): string {
   }
 }
 
-/** Remove - insert: items left with no - id: rows after legacy cleanup. */
 function dropEmptyInserts(text: string): string {
   const lines = text.split('\n')
   const out: string[] = []
@@ -113,21 +82,6 @@ function dropEmptyInserts(text: string): string {
   return out.join('\n')
 }
 
-/**
- * Drop legacy hand-written skin insert rows (and their touch comments).
- * Id-target rows (- id: ui-skin-x + disabled: true, no name: line) carry the
- * mutual-exclusion wiring and are removed by stripManaged together with the
- * section; stragglers outside the section are dropped here only when they
- * are insert rows (a name: line directly below).
- *
- * A row is removed as a whole block, never as its first two lines (issue
- * #1719): the host's plugin managers and the config editor write `{ id, name,
- * disabled }` and `{ id, name, config }` rows, so a trailing continuation line
- * left behind would merge into the entry above and duplicate its key — the
- * resulting `cordis.patch.yml` parses as "Map keys must be unique" and the next
- * boot dies. The block runs while lines are indented deeper than the `- id:`
- * line, or blank inside the row.
- */
 export function stripLegacySkinRows(patch: string): string {
   const lines = patch.split(/\r?\n/)
   const kept: string[] = []
@@ -136,18 +90,13 @@ export function stripLegacySkinRows(patch: string): string {
     const idMatch = /^(\s*)- id:\s*(ui-skin-[a-z0-9-]+)\s*$/.exec(line)
     if (idMatch !== null) {
       const next = lines[i + 1]
-      // dsh-client-ui-skin-center is the skin CENTER's own wiring, never a
-      // skin row — the negative lookahead keeps it untouched.
       const insertName = next === undefined
         ? null
         : /^\s*name:\s*['"]?@[a-z0-9][a-z0-9._-]*\/dsh-client-ui-skin-(?!center['"]?\s*$)[^'"]*['"]?\s*$/.exec(next)
       if (insertName !== null) {
         if (i > 0 && /^\s*#[^\n]*$/.test(lines[i - 1]) && kept[kept.length - 1] === lines[i - 1]) kept.pop()
         const indent = idMatch[1].length
-        i += 1 // the name line is part of the row
-        // Consume every continuation line the row owns (disabled:, config:, …)
-        // so no key of a removed row survives to duplicate the entry above.
-        // A blank line belongs to the row only when the row continues past it.
+        i += 1
         while (i + 1 < lines.length) {
           let next = i + 1
           while (next < lines.length && lines[next].trim() === '') next += 1
@@ -166,24 +115,15 @@ export function stripLegacySkinRows(patch: string): string {
   return text.replace(/\n{3,}/g, '\n\n')
 }
 
-/** Drop bare top-level empty flow lists left by the stock profile template. */
 export function stripEmptyPatchList(patch: string): string {
   return patch.replace(/^[ \t]*\[\s*\][ \t]*\r?\n?/gm, '')
 }
 
-/** Full legacy cleanup: managed section + insert rows + empty flow list. */
 export function stripLegacySkinState(patch: string): string {
   return stripEmptyPatchList(stripLegacySkinRows(stripManaged(patch)))
 }
 
-/**
- * Read the active legacy skin id from a patch text.
- * @param patch - raw cordis.patch.yml text.
- * @param knownIds - the v2 catalog's known skin ids (bundle-wired detection).
- */
 export function readLegacyActiveId(patch: string, knownIds: readonly string[]): string | null {
-  // The first skin insert row wins; dsh-client-ui-skin-center is the skin
-  // center's own wiring and never names an active skin.
   for (const m of patch.matchAll(/name:\s*['"]?@linxin666\/dsh-client-ui-skin-([a-z0-9-]+)['"]?/g)) {
     if (m[1] !== 'center') return m[1]
   }
@@ -197,33 +137,18 @@ export function readLegacyActiveId(patch: string, knownIds: readonly string[]): 
 }
 
 export interface LegacyMigrationResult {
-  /** The migrated skin id, or null when there was nothing to migrate. */
   migrated: string | null
-  /** Whether a patch file was rewritten (legacy rows stripped). */
   patchCleaned: boolean
-  /** Whether the migration failed closed (old state untouched, error in notes). */
   failed: boolean
-  /** Human-readable notes for the host log. */
   notes: string[]
 }
 
-/**
- * Candidate patch paths, harness home first (issue #788): the v1 dsh-skin
- * CLI wrote its managed section into the home cordis.patch.yml, not the
- * active profile's. An explicit override (test seam) stays single-path.
- */
 function candidatePatchPaths(options: { patchPath?: string }): string[] {
   if (options.patchPath !== undefined) return [options.patchPath]
   const paths = resolveHarnessPaths()
   return [paths.legacyPatchPath, paths.patchPath]
 }
 
-/**
- * Run the one-shot migration. Idempotent: once the v2 selection file exists
- * and the patch carries no managed section, this is a no-op. Never throws —
- * a failed migration leaves the legacy state untouched (the old mechanism
- * still works until M4 removes it) and reports via notes.
- */
 export function migrateLegacySelection(options: {
   knownIds: readonly string[]
   activeStatePath: string
@@ -242,7 +167,6 @@ export function migrateLegacySelection(options: {
         patch = readFileSync(patchPath, 'utf8')
         readablePatch = true
       } catch {
-        // Unreadable path (never created): no legacy state there, keep probing.
         continue
       }
       const hasLegacyState = patch.includes(MANAGED_START)
@@ -267,9 +191,6 @@ export function migrateLegacySelection(options: {
       }
 
       let cleaned = stripLegacySkinState(patch)
-      // A patch whose only content was the managed section would be left
-      // empty — and an empty cordis.patch.yml is not a valid patch list (the
-      // next boot fails on it). Normalize to the stock empty-sequence root.
       const isCommentOnly = cleaned.split(/\r?\n/)
         .every(line => line.trim() === '' || line.trimStart().startsWith('#'))
       if (isCommentOnly) cleaned = '[]\n'

@@ -2,13 +2,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-/**
- * The skin harness has no browser layout (jsdom reports every box as 0x0), so
- * the sidebar geometry this suite defends is asserted on the declarations the
- * browser applies, read from the authored stylesheet - never on a file
- * snapshot. parseRules flattens nested at-rules and hands every style rule
- * back with its declarations and its at-rule context.
- */
 interface CssRule {
   context: string
   selector: string
@@ -69,18 +62,12 @@ function onlyRule(rules: CssRule[], description: string, matches: (rule: CssRule
   return found[0]!
 }
 
-/** Reads the stage default and the offset out of "calc(var(--orca-stage, Npx) - Mpx)". */
 function stageOffset(value: string | undefined, description: string): { stage: number; offset: number } {
   const match = /^calc\(var\(--orca-stage, (\d+)px\) - (\d+)px\)$/.exec(value ?? '')
   expect(match, description + ' must be a stage offset, got: ' + value).not.toBeNull()
   return { stage: Number(match![1]), offset: Number(match![2]) }
 }
 
-// The host mounts the New Session button as the first control of the sidebar
-// logo row; the skin rebrands it with the DSH wordmark. A pointer-events:none
-// on that button (regression 2026-09-10) silently killed new-session clicks in
-// the wide sidebar while the narrow layout kept working, so guard both
-// stylesheets against ever targeting the brand button with pointer-events:none.
 describe('orca-link sidebar hit targets', () => {
   const sheets: Array<[string, string]> = [
     ['skin.css', resolve(__dirname, '../skins/orca-link/skin.css')],
@@ -102,14 +89,6 @@ describe('orca-link sidebar hit targets', () => {
   })
 })
 
-/**
- * The wide stage presents a character area at the top of the sidebar pane and
- * offers it as the new-session target. Two defects are guarded here (issue
- * #1732): the hit surface used to keep the control's own 38px flow size with
- * pointer-events:none, so only part of the painted area reacted, and the stage
- * offset was keyed on the adapter-stamped row part, which the official Plugins
- * row never carries.
- */
 describe('orca-link sidebar stage geometry', () => {
   const wide = '[data-orca-sidebar-wide]'
   const rules = patchesRules()
@@ -137,34 +116,21 @@ describe('orca-link sidebar stage geometry', () => {
 
   it('presents the stage character area as the New Session hit plane', () => {
     // Given the control's containing-block role is released, the pseudo
-    // elements resolve against the sidebar pane exactly like the character
     const position = control.declarations['position']
     expect(position, 'the control must not be the containing block of its own hit plane').toBe('static')
 
-    // And the plane is the stage's own rectangle, not the button's flow slot
     expect(plane.declarations['position']).toBe('absolute')
     expect(plane.declarations['top']).toBe(character.declarations['top'])
     expect(plane.declarations['left']).toBe(character.declarations['left'])
     expect(plane.declarations['width']).toBe(character.declarations['width'])
-    // Its height is deliberately shorter than the painted character: the
-    // plane is a hit surface, and the plugin rows are pushed up into the
-    // lower part of the stage, so a plane as tall as the art swallowed the
-    // first rows (issue #1743). The exact stop is asserted by the next case.
     expect(plane.declarations['height']).not.toBe(character.declarations['height'])
-    // The old box stretched from the button's own slot (top/left/right offsets
-    // against a 38px control); an explicitly placed box carries neither edge
     expect(plane.declarations['right']).toBeUndefined()
     expect(plane.declarations['bottom']).toBeUndefined()
 
-    // And it stays a real hit surface: the decoration no longer opts out of
-    // pointer events, and the cursor advertises the extended target
     expect(plane.declarations['pointer-events']).toBeUndefined()
     expect(plane.declarations['cursor']).toBe('pointer')
     expect(plane.declarations['z-index']).toBe('2')
 
-    // And the plane paints nothing: it used to carry the corner brackets, which
-    // is why the visible frame had to share its clipped height and ended up
-    // framing the top half of the character. The frame is the other half.
     expect(plane.declarations['background']).toBeUndefined()
     expect(plane.declarations['box-shadow']).toBeUndefined()
   })
@@ -175,20 +141,15 @@ describe('orca-link sidebar stage geometry', () => {
     expect(character.declarations['height']).toBe('var(--orca-art-h)')
 
     // Then the frame is exactly that box, edge for edge: the highlight is the
-    // picture's own rectangle, not a clipped band across its top
     expect(frame.declarations['top']).toBe(character.declarations['top'])
     expect(frame.declarations['left']).toBe(character.declarations['left'])
     expect(frame.declarations['width']).toBe(character.declarations['width'])
     expect(frame.declarations['height']).toBe(character.declarations['height'])
 
-    // And it stays decoration: the hit plane below is the only pointer target
     expect(frame.declarations['pointer-events']).toBe('none')
     expect(frame.declarations['position']).toBe('absolute')
     expect(frame.declarations['opacity']).toBe('0')
 
-    // And the corner wedge, the one piece of the frame language that rests on
-    // screen, takes the art's own bottom-right corner instead of a separately
-    // positioned box that drifts off the picture
     const wedge = onlyRule(rules, 'stage corner wedge', (rule) => (
       rule.context === ''
       && rule.selector === pane + ' > :first-child > .orca-ch-statusCharacter:before'
@@ -197,7 +158,6 @@ describe('orca-link sidebar stage geometry', () => {
     expect(wedge.declarations['right']).toBe('4px')
     expect(wedge.declarations['bottom']).toBe('3px')
     expect(wedge.declarations['pointer-events']).toBe('none')
-    // And it is not also drawn by the frame, which would double the corner
     expect(frame.declarations['background']).not.toContain('to top left')
   })
 
@@ -205,25 +165,16 @@ describe('orca-link sidebar stage geometry', () => {
     // Given the plane covers the character area from the pane top
     const planeTop = Number.parseFloat(plane.declarations['top']!)
     const planeHeight = stageOffset(plane.declarations['height'], 'the hit plane height')
-    // And the native panel list starts on its own stage offset
     expect(panelList.declarations['margin-top']).toBe('calc(var(--orca-stage, 300px) - 116px)')
     const listOffset = stageOffset(panelList.declarations['margin-top'], 'the panel list offset')
     const listTop = listOffset.stage - listOffset.offset
 
     // Then the plane ends exactly there. It used to end at stage - 8, which
-    // left it covering the first ~108px of the plugin list: the rows paint
-    // above it, but the plane is a ::before on a sibling that keeps the pane
-    // own child z-index, so a click on a row lower half opened a new session
-    // instead of the plugin (issue #1743).
     expect(planeTop + planeHeight.stage - planeHeight.offset).toBe(listTop)
 
-    // And it is never padded past the list in either direction
     expect(planeTop).toBeLessThan(listTop)
     expect(planeHeight.stage - planeHeight.offset).toBeGreaterThan(0)
 
-    // And every panel row still paints on a higher rung than the hit plane, so
-    // a host that moves the row slot can never hand a row tap to the button:
-    // this is the swallowed-navigation trap the pointer-events flip caused
     const planeRung = Number(plane.declarations['z-index'])
     const listRung = Number(panelList.declarations['z-index'])
     expect(Number.isFinite(planeRung) && Number.isFinite(listRung)).toBe(true)
@@ -232,7 +183,6 @@ describe('orca-link sidebar stage geometry', () => {
 
   it('moves the whole native panel list, not the adapter-stamped rows alone', () => {
     // Given the semantic adapter stamps data-dsh-part="sidebar-entry" only on
-    // rows carrying a third-party glyph, the official Plugins row never has it
     const rowLevelStageMargins = rules.filter((rule) => (
       rule.selector.includes('data-dsh-part="sidebar-entry"')
       && /--orca-stage/.test(rule.declarations['margin-top'] ?? '')
@@ -240,19 +190,15 @@ describe('orca-link sidebar stage geometry', () => {
     // Then no stage offset is keyed on that part
     expect(rowLevelStageMargins.map((rule) => rule.selector)).toEqual([])
 
-    // And the offset rides the pane's own list, which carries every row
     expect(panelList.selector).toContain('> :first-child > nav')
     expect(panelList.declarations['z-index']).toBe('3')
 
-    // And the browsing region's own stage offset retires with the list,
-    // keyed on the pane-level list so a glyph-less list matches as well
     const regionReset = onlyRule(rules, 'region stage-offset retirement', (rule) => (
       rule.context === ''
       && rule.selector === pane + ' > :first-child:has( > nav) [class*="regionArea"]'
     ))
     expect(regionReset.declarations['margin-top']).toBe('0')
 
-    // And a list with no plugin glyph still matches the pane-level anchor
     expect(panelList.selector).not.toContain('data-dsh-panel-entry')
     expect(panelList.selector).not.toContain('data-dsh-part')
   })
@@ -266,8 +212,6 @@ describe('orca-link sidebar stage geometry', () => {
 
   it('retires the stage-sized hit plane where the narrow layout hides the stage', () => {
     // Given the narrow layout paints no stage for the plane to imitate: the
-    // pane decoration and the status character are hidden and the list keeps
-    // no stage offset
     const hiddenAtNarrow = rules.filter((rule) => (
       rule.context.includes('900px')
       && rule.declarations['display'] === 'none'
@@ -276,16 +220,9 @@ describe('orca-link sidebar stage geometry', () => {
     expect(hiddenAtNarrow, 'the narrow block must retire the stage art').toHaveLength(1)
 
     // When the plane is left live it outlives that art: the control is still a
-    // direct child of the pane, so the plane still spans [58, stage - 8] over
-    // a list that has just moved back up to the top of the pane
     expect(plane.declarations['pointer-events']).toBeUndefined()
 
     // Then the same block neutralises it, exactly as it already resets the
-    // list offset - by returning the pseudo to the inert decoration role it
-    // held before the wide stage took the hit surface, or by collapsing the
-    // box. A live pointer-events plane here hands the browsing region to the
-    // New Session button, a state reachable at this width because the wide
-    // flag can still be set on a narrow viewport.
     const narrowPlane = onlyRule(rules, 'narrow hit plane', (rule) => (
       rule.context.includes('900px') && rule.selector === control.selector + ':before'
     ))

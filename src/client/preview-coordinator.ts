@@ -1,11 +1,3 @@
-/**
- * Serializes skin and theme previews into one preview session (issue #39
- * migration round: the wallpaper dimension left with the built-in Wallpaper
- * Engine bridge, so this coordinator no longer arbitrates it).
- *
- * A transition in one dimension fully retires the other dimension's preview
- * before it starts, so async skin switches cannot race theme publishes.
- */
 export interface PreviewSkinController {
   getState(): { previewing: boolean }
   exitTryOn(): Promise<string | null>

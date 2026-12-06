@@ -1,8 +1,3 @@
-/**
- * Focused tests for the Abyssal Maid Atelier (maid-atelier) skin port:
- * backgroundMedia wiring, character stage mounting, trim layers, and cleanup.
- * Exercises the real skins/maid-atelier/hooks.mjs in jsdom.
- */
 
 // @vitest-environment jsdom
 
@@ -82,7 +77,6 @@ describe('maid-atelier hooks: character stage and decorative elements', () => {
     expect(leftMaid).not.toBeNull()
     expect(rightMaid).not.toBeNull()
 
-    // hooks does not write inline background-image to body (handled declaratively by backgroundMedia)
     expect(document.body.style.backgroundImage).toBe('')
 
     runCleanup()
@@ -105,13 +99,6 @@ describe('maid-atelier hooks: character stage and decorative elements', () => {
   })
 
   it('follows a macOS-style zero-width sidebar collapse instead of freezing at the default width', async () => {
-    // The macOS desktop host collapses the sidebar to a ZERO-width grid track
-    // (it keeps no icon rail there), and it announces that by flipping
-    // data-sidebar-collapsed on the frame. No sidebar subtree churn and no
-    // attribute the skin watched, so a width-only collapse used to leave
-    // --maid-sidebar-width at its 280px stylesheet default: the lace, the
-    // crest and the left maid all sat one sidebar-width to the right of the
-    // content, over an empty band where the sidebar used to be.
     const { ctx, runCleanup } = setup()
 
     const frame = document.createElement('div')
@@ -122,13 +109,9 @@ describe('maid-atelier hooks: character stage and decorative elements', () => {
     frame.appendChild(column)
     document.body.appendChild(frame)
 
-    // jsdom reports no layout, so the column is given the width the measurement
-    // reads: the expanded track, then the collapsed zero-width track.
     let columnWidth = 280
     column.getBoundingClientRect = () => ({ width: columnWidth }) as DOMRect
 
-    // A ResizeObserver that never reports is the worst case this has to
-    // survive; the direct measurement must carry the value on its own.
     const original = globalThis.ResizeObserver
     globalThis.ResizeObserver = class {
       observe(): void {}

@@ -1,27 +1,3 @@
-/**
- * Skin-center v2 HTTP routes (issue #506, M2) — the loading/serving half of
- * the new architecture. Pure read-only asset serving plus the active-skin
- * selection write; the actual switch happens browser-side (atomic swap, no
- * reload, no cordis.patch.yml rewrite).
- *
- * Endpoints (all under /api/skin-center/v2):
- *  - GET  /catalog                     catalog snapshot (installed skins + diagnostics)
- *  - GET  /skins/<id>/stylesheet       transformed + scoped skin.css
- *  - GET  /skins/<id>/patches          transformed + scoped patches.css (404 when absent)
- *  - GET  /skins/<id>/hooks.mjs        the escape-hatch entry (404 when absent)
- *  - GET  /skins/<id>/assets/<path>    static in-directory assets (incl. preview/)
- *  - GET  /active                      the persisted active skin id + background preferences
- *  - POST /active                      persist active id and/or background (same-origin fenced)
- *  - GET  /external-wallpaper          whether the delegated WE plugin is installed (issue #39)
- *
- * The stylesheet/patches responses pass through the CSS safety pipeline
- * (force-scoped under html[data-dsh-skin="<id>"], whitelist fail-closed), so
- * the browser can inject them blindly. hooks.mjs is served verbatim — it is
- * trusted, same-review same-release code (high sensitivity, see contracts/),
- * served for built-in skins and for byte-verified official-market user
- * installs, including exact reviewed legacy installs (issue #1073).
- * @module @linxin666/dsh-client-ui-skin-center/routes-v2
- */
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -65,55 +41,18 @@ const MIME: Record<string, string> = {
 }
 
 export interface RoutesV2Deps {
-  /** Catalog loader (defaults to the real dual-source scan). */
   loadCatalog?: () => SkinCatalog
-  /** Shipped builtin id set (defaults to the package.json files whitelist). */
   shippedSkinIds?: () => Set<string>
-  /** Where the active-skin selection persists (defaults under $DSH_HOME). */
   activeStatePath?: string
-  /** User skins directory override (tests). */
   userDir?: string
-  /** Now function for catalog capture. */
   now?: () => number
-  /** fetch implementation override (tests). */
   fetchImpl?: typeof fetch
-  /** Local source dir mirror override (tests). */
   localSourceDir?: string
-  /**
-   * Delegated Wallpaper Engine plugin probe (issue #39). The real probe reads
-   * the profile this package is installed into; tests hand in a fixed report.
-   */
   detectExternalWallpaper?: () => ExternalWallpaperReport
-  /**
-   * Delegated-skin rows (a skin whose visual is another plugin's). The real
-   * builder probes this profile per registry entry; tests hand in fixed rows.
-   */
   listDelegatedSkins?: () => DelegatedSkinRow[]
-  /**
-   * The CSS safety transform (issue #98).
-   *
-   * A plugin mount injects the transform of ITS OWN scheduler, so the mount
-   * that owns these routes also owns the worker that serves them; disposing
-   * one mount can never disable another. Without an injected transform the
-   * shared fallback pipeline is used.
-   */
   transformCss?: (css: string, options: SkinCssTransformOptions) => Promise<SkinCssTransformResult>
 }
 
-/**
- * Whether a persisted selection still names something this package can show.
- *
- * Two kinds of selection exist: an asset skin in the catalog, and a delegated
- * skin whose visual belongs to another plugin (core/delegated-skins.ts). The
- * delegated ids come from this package's own registry rather than the catalog,
- * so they resolve with or without that plugin installed: the row is the
- * install prompt, and a selection that names it is the user having chosen it.
- * Anything else is a selection whose files are gone, which resolves to the
- * stock look instead of stranding the page on a missing id.
- * @param catalog - the current catalog snapshot.
- * @param id - a persisted selection value.
- * @returns true when the selection can still be applied.
- */
 function selectionResolves(catalog: SkinCatalog, id: string): boolean {
   return findDelegatedSkin(id) !== null || findSkin(catalog, id) !== null
 }
@@ -123,17 +62,6 @@ function sendCss(res: ServerResponse, status: number, code: string): void {
   res.end(code)
 }
 
-/**
- * Serve one manifest-referenced stylesheet through the safety pipeline.
- *
- * The transform runs in a short-lived worker process (issue #98), so this
- * handler awaits it: the response is written only after the worker has
- * answered and exited.
- * @param res - the HTTP response.
- * @param entry - the catalog row of the skin being served.
- * @param relPath - the manifest-relative stylesheet path.
- * @param filename - the logical filename used in pipeline diagnostics.
- */
 async function serveStylesheet(
   res: ServerResponse,
   entry: SkinCatalogEntry,
@@ -147,14 +75,9 @@ async function serveStylesheet(
     return
   }
   try {
-    // Warnings are diagnostic surface (catalog/CLI), not transport: HTTP
-    // headers reject non-Latin1 bytes and skin warnings can embed selector
-    // fragments with CJK text.
     const { code } = await transformCss(readFileSync(abs, 'utf8'), {
       skinId: entry.manifest.id,
       filename,
-      // Only the main stylesheet derives fallback tints; patches re-deriving
-      // from their partial token view would override the skin's real values.
       deriveFallbacks: filename === 'skin.css',
     })
     sendCss(res, 200, code)
@@ -164,7 +87,6 @@ async function serveStylesheet(
       return
     }
     if (error instanceof SkinCssOverloadedError) {
-      // The pipeline holds as many requests as it may; the caller may retry.
       writeJson(res, 503, { ok: false, error: 'css-transform-overloaded', detail: (error as Error)?.message ?? String(error) })
       return
     }
@@ -172,12 +94,6 @@ async function serveStylesheet(
   }
 }
 
-/**
- * If-None-Match evaluation for weak asset validators (RFC 9110 weak
- * comparison): the star wildcard always matches, a comma-separated list
- * matches on any listed validator, and the weak marker W/ is optional on the
- * echoed side because clients may or may not preserve it verbatim.
- */
 function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
   if (header === undefined) return false
   const target = etag.replace(/^W\//, '')
@@ -187,13 +103,6 @@ function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
   })
 }
 
-/**
- * Serve one static file from inside the skin directory (fail-closed). The
- * asset is revalidated, never re-downloaded blind: `cache-control: no-cache`
- * keeps it stored but forces a conditional request, and the weak ETag over
- * the byte size and the modification time (milliseconds) answers a matching
- * If-None-Match with a bodyless 304 that reads no bytes at all.
- */
 function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalogEntry, relPath: string): void {
   const abs = resolveInsideSkin(entry, relPath)
   if (!abs || !existsSync(abs) || !statSync(abs).isFile()) {
@@ -234,21 +143,14 @@ function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalo
   res.end(body)
 }
 
-/**
- * Build the v2 route set. Registration is the caller's job (the host entry
- * keeps the mount-once discipline).
- */
 export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
   const loadCatalog = deps.loadCatalog ?? (() => loadSkinCatalog())
   const transformCss = deps.transformCss ?? defaultSkinCssTransform
   const activeStatePath = deps.activeStatePath ?? defaultActiveStatePath()
-  // Installed-only catalog (market/store separation): user dirs are always
-  // installed, builtins only when the package ships them (files whitelist).
   const shippedSet = (deps.shippedSkinIds ?? shippedSkinIds)()
 
   const listDelegatedSkins = deps.listDelegatedSkins ?? (() => delegatedSkinRows())
 
-  /** One catalog row per delegated skin, shaped like an asset skin's. */
   const delegatedCatalogRows = (): Array<Record<string, unknown>> => listDelegatedSkins().map((row) => ({
     origin: 'delegated',
     warnings: row.descriptorMatches === false
@@ -259,12 +161,8 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
       name: row.descriptor.name,
       nameEn: row.descriptor.nameEn,
       tagline: row.descriptor.tagline,
-      // The body copy travels as a locale key, never as words: it has to follow
-      // the interface language, and the card's dictionary already holds it.
       descriptionKey: row.descriptor.descriptionKey,
       accent: row.descriptor.accent,
-      // The delegated plugin's own identity and state, all the card needs and
-      // nothing it can act on beyond the one-click install.
       delegated: {
         package: row.descriptor.package,
         repository: row.descriptor.repository,
@@ -291,25 +189,16 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
             origin: s.origin,
             warnings: s.warnings,
             manifest: s.manifest,
-            // Anonymous install-channel hint for telemetry (docs/telemetry.md):
-            // Workshop installs carry a provenance file, registry installs do
-            // not. This is a statistical hint only, never a security signal.
             channel: s.origin === 'user'
               ? (existsSync(join(s.dir, MARKET_PROVENANCE_FILENAME)) ? 'market' : 'unknown')
               : 'npm',
           })),
-        // Delegated skins carry no files of their own, so they have no channel.
         ...delegatedCatalogRows(),
       ],
       diagnostics: catalog.diagnostics,
     })
   }
 
-  // Version report for the bulk buttons. Read-only and origin-agnostic: it
-  // only pairs the installed catalog against the public market manifest, so it
-  // needs no same-origin fence. A market that cannot be read answers 200 with
-  // a null rows array and an error string, which is what lets the card say
-  // "market unreachable" instead of "everything is current".
   const versionsHandler: WebRoute['handler'] = async (_req, res) => {
     const catalog = loadCatalog()
     const { versions, error } = await fetchMarketVersions({ fetchImpl: deps.fetchImpl })
@@ -326,11 +215,6 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
     })
   }
 
-  // Read-only profile probe (issue #39): the card uses it to point at the
-  // delegated Wallpaper Engine plugin (install command + docs) when this
-  // profile does not carry it yet. The probe reads the profile and nothing
-  // else, so the endpoint carries no same-origin fence beyond the family's
-  // read routes.
   const detectExternalWallpaper = deps.detectExternalWallpaper ?? (() => detectExternalWallpaperEngine())
   const externalWallpaperHandler: WebRoute['handler'] = (_req, res) => {
     const report = detectExternalWallpaper()
@@ -390,7 +274,6 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
         writeJson(res, status, { ok: false, error: uninstallRes.error, detail: uninstallRes.detail })
         return
       }
-      // If the uninstalled skin was active, reset active to null
       const currentActive = readActiveState(activeStatePath).active
       if (currentActive === id) {
         writeActiveState(activeStatePath, { active: null })
@@ -446,11 +329,6 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
         writeJson(res, 404, { ok: false, error: 'no-hooks' })
         return
       }
-      // Trust model (contracts/README.md): hooks are executable same-review
-      // content. Re-verify the CURRENT bytes at serve time so a cached catalog
-      // snapshot cannot keep serving hooks after post-scan tampering. Current
-      // Workshop installs use provenance; exact reviewed pre-provenance
-      // installs use the generated legacy identity (issue #1073).
       if (!canServeSkinHooks(entry)) {
         writeJson(res, 403, { ok: false, error: 'hooks-require-review', origin: entry.origin })
         return
@@ -480,14 +358,8 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
     writeJson(res, 200, { ok: true, active: effectiveActive, background: state.background })
   }
 
-  // POST accepts { active?, background? } with merge semantics (issue #996):
-  // a key left out keeps its stored value, so a remote background write never
-  // disturbs the active selection and vice versa.
   const activePostHandler: WebRoute['handler'] = async (req, res) => {
     if (!requireSameOrigin(req, res)) return
-    // Shared lenient reader (16 KiB cap): invalid JSON, an over-limit body
-    // (destroyed) and an empty body all yield null and answer the same 400
-    // invalid-body envelope the old reader's rejection branch used.
     let body: unknown
     try {
       body = await readJsonBody(req, { maxBytes: 16 * 1024 })

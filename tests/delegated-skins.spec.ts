@@ -1,13 +1,3 @@
-/**
- * Delegated skins: a skin whose visual is another plugin's.
- *
- * The registry is this package's copy of what a delegated plugin publishes, the
- * probe decides whether this profile installed it, and the rows carry both into
- * the card. These tests pin the three decisions that matter: a row exists
- * before the plugin does (that row IS the install prompt), the probe reads the
- * profile and never writes it, and a descriptor the installed package renamed
- * is reported rather than silently trusted.
- */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,13 +17,8 @@ import { detectProfilePlugin, installedPackageDir } from '../src/core/profile-pl
 
 let root: string
 
-/** A cordis patch layer that carries no rows at all. */
 const EMPTY_PATCH = '[]\n'
 
-/**
- * One user home whose .dsh harness home carries the requested profiles. The
- * probe takes the same home argument the launcher does.
- */
 function makeHome(profiles: Record<string, { dependencies?: Record<string, string>; patch?: string }>): string {
   const home = mkdtempSync(join(tmpdir(), 'dsh-delegated-'))
   const harness = join(home, '.dsh')
@@ -50,7 +35,6 @@ function makeHome(profiles: Record<string, { dependencies?: Record<string, strin
   return home
 }
 
-/** Write the descriptor a delegated package ships beside its manifest. */
 function writeInstalledDescriptor(home: string, profile: string, body: string): void {
   const dir = installedPackageDir(join(home, '.dsh', 'profiles', profile), CLAUDE_STYLE_SKIN.package)
   mkdirSync(dir, { recursive: true })
@@ -134,7 +118,6 @@ describe('the delegated-skin rows', () => {
     // Then the comparison passes
     expect(delegatedSkinRows({ home: agree })[0].descriptorMatches).toBe(true)
 
-    // And given the same install where the plugin renamed its body attribute
     const renamed = makeHome({ web: { dependencies: { 'dsh-claude-style': '^0.12.0' } } })
     writeInstalledDescriptor(renamed, 'web', JSON.stringify({
       id: 'claude-style',

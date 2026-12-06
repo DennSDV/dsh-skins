@@ -1,16 +1,3 @@
-/**
- * Tests for scripts/dsh-skin-migrate-v2.mjs — the v1 -> v2 skin migration
- * codemod (issue #506). Unit tests cover the pure transforms; integration
- * tests migrate a fixture skin (all v1 field shapes) and the real harbor /
- * maid-atelier packages read-only.
- *
- * Note on runSkinCssSafety: transformSkinCss is exercised through the real
- * skin-center pipeline. lightningcss 1.32/1.33 cannot serialize a rule whose
- * declarations contain var() once the style visitor returns the rule, so
- * var()-bearing stylesheets crash the pipeline today; the codemod reports
- * that as crash:true, distinct from a whitelist violation. The integration
- * fixtures here are var()-free so they exercise the pass path.
- */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -30,11 +17,9 @@ import {
 } from './dsh-skin-migrate-v2.mjs'
 
 const ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-// Assembled without literals so the fixture bundle keeps its template form.
-const BT = String.fromCharCode(96) // backtick
+const BT = String.fromCharCode(96)
 const D = '$'
 
-/** A throwaway v1 skin package covering every migration path. */
 function fixtureSkin() {
   const dir = mkdtempSync(join(tmpdir(), 'skin-migrate-fixture-'))
   mkdirSync(join(dir, 'lib'), { recursive: true })
@@ -204,7 +189,6 @@ test('check mode writes nothing', async () => {
   assert.ok(!existsSync(outDir))
 })
 
-// --- unit tests ----------------------------------------------------------------
 
 test('classifySelector separates L1/L2 core selectors from L3 free selectors', () => {
   const core = [
@@ -322,9 +306,6 @@ test('buildManifestV2 omits optional blocks when unused', () => {
 })
 
 test('runSkinCssSafety distinguishes pipeline crashes from whitelist violations', async () => {
-  // The skin-center pipeline is two-pass (text-level scoping + read-only
-  // lightningcss validation), so var()-bearing CSS is fine; a genuine parse
-  // error still reports as a crash, and a whitelist breach as a violation.
   const varCss = await runSkinCssSafety('body{color:var(--b)}', { skinId: 'demo' })
   assert.equal(varCss.ok, true, JSON.stringify(varCss))
   const crash = await runSkinCssSafety('body{color', { skinId: 'demo' })
@@ -335,9 +316,3 @@ test('runSkinCssSafety distinguishes pipeline crashes from whitelist violations'
   assert.equal(violation.crash, false)
   assert.ok(violation.violations.length > 0)
 })
-
-// --- real skins ------------------------------------------------------------------
-// The real-skin migration cases were retired together with the v1 skin
-// packages they read (issue #506, M3): the codemod is a one-shot tool and
-// its subjects no longer exist in the repository. The fixture-driven cases
-// above keep the migration behavior pinned.

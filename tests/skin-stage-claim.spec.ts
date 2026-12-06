@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A user-initiated activation claims the stage (issue #49).
- *
- * The delegated wallpaper plugin hands the page back when it reads the public
- * `html[data-dsh-skin]` stamp, but a stand-down used to swallow the request
- * before it ever reached the DOM: a try-on during a wallpaper painted nothing
- * and left no trace anywhere, and re-applying the skin already on wrote the
- * same value again. These tests pin the claim, its one-shot withdrawal when no
- * peer answers it, and that every automatic activation still stands down.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createEffectLedger } from '../src/client/runtime/effect-ledger.ts'
@@ -24,7 +14,6 @@ function entryFor(id: string): ControllerSkinEntry {
   } as ControllerSkinEntry
 }
 
-/** A controller whose stand-down verdict is the mutable `state.suppressed` flag. */
 function harness(options: { suppressed?: boolean; loadStylesheet?: (href: string) => Promise<void> } = {}) {
   document.head.innerHTML = ''
   document.body.innerHTML = ''
@@ -35,7 +24,6 @@ function harness(options: { suppressed?: boolean; loadStylesheet?: (href: string
     doc: document,
     ledger: createEffectLedger(),
     loadStylesheet: options.loadStylesheet ?? (async (href: string) => {
-      // Mirror the default loader's DOM effect so trackStylesheet finds it.
       const link = document.createElement('link')
       link.rel = 'stylesheet'
       link.href = href
@@ -50,7 +38,6 @@ function harness(options: { suppressed?: boolean; loadStylesheet?: (href: string
 const skinStamp = (): string | null => document.documentElement.getAttribute('data-dsh-skin')
 const styleLinks = (): number => document.head.querySelectorAll('link[rel="stylesheet"]').length
 
-/** Flush the MutationObserver microtask queue. */
 async function flush(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
@@ -62,22 +49,18 @@ afterEach(() => {
 describe('a user-initiated activation claims the stage', () => {
   it('a try-on during a wallpaper paints and flips the public stamp (#49)', async () => {
     // Given the delegated plugin rendering a wallpaper, so every activation so
-    // far has been withheld
     const { controller, state } = harness({ suppressed: true })
 
     // When the user clicks try-on on a skin
     await controller.tryOn('mint', entryFor('mint'), { userInitiated: true })
 
     // Then the public stamp flips - the one signal that plugin keys its
-    // hand-back on - and the card reads the skin as painted, not paused
     expect(skinStamp()).toBe('mint')
     expect(styleLinks()).toBe(1)
     expect(controller.getState()).toEqual({
       active: 'mint', stoodDown: false, trying: 'mint', previewing: true,
     })
 
-    // And when that plugin clears its marker, the verdict flip is a no-op that
-    // leaves this very paint alone
     state.suppressed = false
     await controller.refresh()
     expect(skinStamp()).toBe('mint')
@@ -90,8 +73,6 @@ describe('a user-initiated activation claims the stage', () => {
     await controller.switchTo('mint', entryFor('mint'), { userInitiated: true })
     expect(skinStamp()).toBe('mint')
 
-    // A peer watches the stamp rather than the persisted value, because
-    // re-applying the same skin writes the same value to /active
     const seen: Array<string | null> = []
     const observer = new MutationObserver(() => { seen.push(skinStamp()) })
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-dsh-skin'] })
@@ -114,7 +95,6 @@ describe('a user-initiated activation claims the stage', () => {
     await controller.tryOn(null, null, { userInitiated: true })
 
     // Then nothing is painted and the card keeps saying the skin is paused:
-    // there is no stamp for a peer to read, so a claim would only be a lie
     expect(skinStamp()).toBeNull()
     expect(styleLinks()).toBe(0)
     expect(controller.getState().stoodDown).toBe(true)
@@ -125,7 +105,6 @@ describe('a user-initiated activation claims the stage', () => {
     document.body.innerHTML = ''
     document.documentElement.removeAttribute('data-dsh-skin')
     // Given a claim whose stylesheet is still loading, and an owner that stops
-    // rendering in the middle of it
     let blocking = false
     let release!: () => void
     let gate: Promise<void> = Promise.resolve()
@@ -159,7 +138,6 @@ describe('a user-initiated activation claims the stage', () => {
     await flush()
 
     // Then the replayed flip owns the page: the claim hands over instead of
-    // failing on the way out
     expect(errors).toEqual([])
     expect(controller.isSwitching()).toBe(false)
     expect(skinStamp()).toBe('mint')
@@ -167,7 +145,6 @@ describe('a user-initiated activation claims the stage', () => {
 
   it('an automatic activation still stands down while the wallpaper renders (#39)', async () => {
     // Given a wallpaper rendering (the boot activation and the persisted
-    // selection follower both take this path - they never claim the stage)
     const { controller, persisted } = harness({ suppressed: true })
 
     // When a skin is switched
@@ -193,7 +170,6 @@ describe('an unanswered stage claim is withdrawn', () => {
     await vi.advanceTimersByTimeAsync(USER_INITIATED_YIELD_GRACE_MS)
 
     // Then the skin stands down instead of sitting on top of that owner's
-    // visual, and the remembered selection is intact
     expect(skinStamp()).toBeNull()
     expect(styleLinks()).toBe(0)
     expect(controller.getState().stoodDown).toBe(true)
@@ -211,7 +187,6 @@ describe('an unanswered stage claim is withdrawn', () => {
     await controller.refresh()
 
     // Then the window closing changes nothing: the withdrawal only fires while
-    // the owner is still active
     await vi.advanceTimersByTimeAsync(USER_INITIATED_YIELD_GRACE_MS)
     expect(skinStamp()).toBe('mint')
     expect(controller.getState().stoodDown).toBe(false)
@@ -241,7 +216,6 @@ describe('an unanswered stage claim is withdrawn', () => {
     document.body.innerHTML = ''
     document.documentElement.removeAttribute('data-dsh-skin')
     // Given a claim on the stage, and a stylesheet loader that a later switch
-    // can stall on
     let stall: Promise<void> | null = null
     let releaseStall!: () => void
     const stalling = new Promise<void>((resolve) => { releaseStall = resolve })
@@ -269,7 +243,6 @@ describe('an unanswered stage claim is withdrawn', () => {
     await following
 
     // Then the withdrawal did not supersede it: that switch sampled the
-    // verdict itself and owns the page
     expect(controller.active).toBe('ocean')
     expect(skinStamp()).toBeNull()
     expect(controller.getState().stoodDown).toBe(true)

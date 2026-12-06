@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The stepper's coarse slider bubble: resting the pointer on the stepper
- * raises a slider over the whole range, the shown value follows the thumb,
- * and the store is written once, when the thumb is released.
- */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,10 +22,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/**
- * Render one stepper over 0..100 holding 40.
- * @returns the recorded writes.
- */
 function renderStepper(): number[] {
   const writes: number[] = []
   act(() => {
@@ -50,14 +41,12 @@ function renderStepper(): number[] {
   return writes
 }
 
-/** The bubble element around the slider. */
 function bubble(): HTMLElement {
   const node = host.querySelector('input[type="range"]')?.closest('[data-side]')
   if (!(node instanceof HTMLElement)) throw new Error('the slider bubble did not render')
   return node
 }
 
-/** Set the range input's value the way React's change tracking sees it. */
 function drag(slider: HTMLInputElement, value: number): void {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
   setter?.call(slider, String(value))

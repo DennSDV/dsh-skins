@@ -1,18 +1,3 @@
-/**
- * The skin-center card: rendered as the content of a first-level settings
- * section, listing the official stock look plus every installed skin in the
- * v2 catalog (package-shipped built-ins + user dirs under $DSH_HOME/skins).
- *
- * v2 architecture (issue #506): skins are pure asset directories loaded by
- * the skin-center runtime. Try-on and apply both go through the same atomic
- * switch engine (src/client/runtime/skin-controller.ts) — try-on simply
- * skips persistence, and apply is one click with NO page reload, no
- * cordis.patch.yml rewrite, no boot-graph regeneration. The "trying on"
- * badge tracks the controller's live state, so closing and reopening the
- * settings panel keeps showing the skin that is still being previewed.
- * Copy rides the standard `t` seat; the theme preview control drives the
- * official theme service (persisted, same as the Appearance row).
- */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { DelegatedThemeState } from './runtime/delegated-theme.ts'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -33,47 +18,30 @@ import { SegmentGroup } from './SegmentGroup.tsx'
 import { StepperControl } from './StepperControl.tsx'
 import css from './skin-center.module.css'
 
-/** Business face the skin-center apply() injects into the card. */
 export interface SkinCenterInjected {
-  /** The v2 skin runtime store (controller + catalog). */
   runtime: SkinRuntimeStore
   theme: {
     getTheme(): ThemeSnapshot
     subscribe(listener: () => void): () => void
     setTheme(id: 'light' | 'dark'): void
   }
-  /** Background occluder over the shared skin-background namespace. */
   background: SkinBackgroundHandle
-  /** The delegated Wallpaper Engine plugin this card points at (issue #39). */
   externalWallpaper: ExternalWallpaperHandle
-  /** Skins whose visual is another plugin's (see core/delegated-skins.ts). */
   delegated: DelegatedSkinHandle
-  /** One serialized preview session shared by skins, wallpapers and themes. */
   preview: PreviewCoordinator
-  /** User palette derived from the official stock theme. */
   customTheme: CustomThemeController
 }
 
-/** Plugin-card component props: locale seat + injected face. */
 export type SkinCenterComponentProps =
   PropsLocale<'skinCenter'> & SkinCenterInjected
 
-/** The apply target of the official stock-look card. */
 const OFFICIAL = 'official'
 
-/** Stand-in for a host that injects no delegated-skin face: nothing is live. */
 const INERT_DELEGATED = createDelegatedSkinHandle(
   () => ({ live: false, canYield: false }),
   () => () => {},
 )
 
-/**
- * Render the skin-center card: a static header naming the plugin, with the
- * always-visible skin list (official default + every installed skin; try-on /
- * theme preview / one-click apply) rendered below it.
- * @param props - card props.
- * @returns the plugin card.
- */
 export function SkinCenter({ t, runtime, theme, background, externalWallpaper, delegated, preview, customTheme }: SkinCenterComponentProps) {
   const snapshot = useSyncExternalStore((listener) => theme.subscribe(listener), () => theme.getTheme())
   const enabled = useSyncExternalStore(background.subscribe, background.enabled)
@@ -84,8 +52,6 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
   const bubbleOpacity = useSyncExternalStore(background.subscribe, background.bubbleOpacity)
   const bubbleBlur = useSyncExternalStore(background.subscribe, background.bubbleBlur)
   const catalog = useSyncExternalStore(runtime.subscribe, runtime.catalog)
-  // Delegated rows render as cards at the head of the page; the grid holds only
-  // the asset skins this package loads, each with a preview image to show.
   const delegatedEntries = (catalog ?? []).filter(isDelegatedCatalogSkin)
   const isAssetSkin = (entry: CatalogSkin): boolean => !isDelegatedCatalogSkin(entry)
   const state = useSyncExternalStore(runtime.subscribe, runtime.controller.getState)
@@ -95,9 +61,6 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
   const tryingId = state.trying
   const activeEntry = activeId === null ? null : runtime.find(activeId)
   const backdropActive = activeEntry?.manifest.contributes?.backgroundMedia !== undefined
-  // A delegated row re-renders on the plugin's own markers, not on the catalog.
-  // The handle is a pure read, so a host that renders the card without it
-  // gets every delegated row reported as not running rather than a blank card.
   const delegatedSkins = delegated ?? INERT_DELEGATED
   const [delegatedStates, setDelegatedStates] = useState<Record<string, DelegatedThemeState>>({})
   useEffect(() => {
@@ -109,17 +72,6 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
     read()
     return delegatedSkins.subscribe(read)
   }, [delegatedSkins])
-  /**
-   * Whether an asset skin this card selected is standing on the delegated
-   * plugin.
-   *
-   * The plugin's markers vanish while it yields, which from out here looks
-   * exactly like a plugin that never loaded. The card knows the difference:
-   * with the delegated row itself selected, absent markers mean the plugin
-   * owns the page; with a real skin selected, absent markers mean the plugin
-   * stood down for that skin, which is the handoff working. Stock look
-   * (activeId null) is neither, and says so.
-   */
   const delegatedSelected = activeEntry !== null && isDelegatedCatalogSkin(activeEntry)
   const assetSkinPainted = activeId !== null && !delegatedSelected
   const paintsOverDelegated = (entry: CatalogSkin, state: DelegatedThemeState | undefined): boolean =>
@@ -137,16 +89,9 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
   const [verifyReports, setVerifyReports] = useState<Record<string, { status: string; hooksTrusted: boolean; mismatches: string[]; missing: string[] }>>({})
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null)
   const [uninstallingId, setUninstallingId] = useState<string | null>(null)
-  // Bulk maintenance (update all / uninstall all). The two buttons drive the
-  // existing per-skin repair and uninstall routes one id at a time rather than
-  // adding a second mutating endpoint: the report route is the only new
-  // surface, and every write still goes through the individually tested path.
   const [bulk, setBulk] = useState<{ phase: 'idle' | 'checking' | 'updating' | 'uninstalling'; done: number; total: number; failed: number; note: string } | null>(null)
   const [uninstallAllArmed, setUninstallAllArmed] = useState(false)
-  // Unmount guard: once the card is gone, pending async completions must not
-  // setState (the controller itself owns the skin state and lives on).
   const mounted = useRef(false)
-  // Latest-click-wins token; a newer click invalidates older completions.
   const requestSeq = useRef(0)
   useEffect(() => {
     mounted.current = true
@@ -168,12 +113,6 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
       })
   }
 
-  // Try-on and apply are the two activations the user just asked for, so
-  // they CLAIM THE STAGE: while the delegated wallpaper plugin renders, one of
-  // them still paints once, which flips the public `html[data-dsh-skin]` stamp
-  // that plugin keys its hand-back on (issue #49). Every other path - the boot
-  // activation, the persisted-selection follower, refresh() - honors the
-  // stand-down unchanged.
   const tryOn = (entry: CatalogSkin): void => {
     run(entry.manifest.id, () => preview.runSkin(() => runtime.controller.tryOn(entry.manifest.id, entry, { userInitiated: true })))
   }
@@ -221,18 +160,9 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
   }
 
   const restoreOfficialLook = async (): Promise<string | null> => {
-    // The delegated wallpaper plugin owns its own selection, so restoring the
-    // stock skin never touches it (issue #39): the skin center only manages
-    // skins, the wallpaper keeps rendering behind them.
     return await switchAndDeactivateCustomTheme(null, null)
   }
 
-  /**
-   * One-click apply: atomic client-side switch + persisted selection. No
-   * reload, no boot-graph wait — the tapIndex adapter makes the next page
-   * load boot straight into this skin.
-   * @param target - skin id, or `official` for the stock look.
-   */
   const applySkin = (target: string): void => {
     if (target === OFFICIAL) {
       run(OFFICIAL, () => preview.runSkin(restoreOfficialLook))
@@ -324,7 +254,6 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
     }
   }
 
-  /** Repair every installed skin the market publishes a newer release of. */
   const handleUpdateAll = async (): Promise<void> => {
     setError(null)
     setBulk({ phase: 'checking', done: 0, total: 0, failed: 0, note: '' })
@@ -380,12 +309,6 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
     })
   }
 
-  /**
-   * Uninstall every market-installed skin, including the active one. Builtins
-   * are never touched: they ship inside the package and are replaced by
-   * upgrading it. The first tap only arms the button, matching the per-skin
-   * uninstall affordance, because this cannot be undone.
-   */
   const handleUninstallAll = async (): Promise<void> => {
     const targets = (catalog ?? []).filter((skin) => skin.origin === 'user')
     if (!uninstallAllArmed) {
@@ -458,11 +381,8 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
   }
 
   const dark = document.body.hasAttribute('data-ds-dark-theme')
-  // Asset root for the preview thumbnails (the store exposes it; tests that
-  // stub the store without it fall back to the default mount point).
   const apiBase = runtime.apiBase ?? CLIENT_API_BASE
 
-  /** One row: try-on control + apply button + optional uninstall. Shared by the official card and every skin card. */
   const actionButtons = (opts: {
     key: string
     entry?: CatalogSkin
@@ -549,10 +469,7 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
       </div>
 
       <div className={css.cardBody}>
-            {/* The looks other plugins paint lead the page as cards of their
-                own: they are installed and managed apart from the asset skins
-                below, so they read as neighbours of this page, not entries in
-                its grid. Selection waits for the skin center to be on. */}
+            { }
             <section className={css.pluginLooks} aria-labelledby="skin-center-plugin-looks">
               <h3 className={css.groupHeading} id="skin-center-plugin-looks">{t('pluginLooksTitle')}</h3>
               <div className={css.pluginLookGrid}>
@@ -810,8 +727,6 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
                       const isTrying = previewing && id === tryingId
                       const badge = isActive ? t('active') : isTrying ? t('tryingOn') : null
                       const report = verifyReports[id]
-                      // The thumbnail follows the live light/dark scheme, falling
-                      // back to the other variant when a skin ships only one.
                       const previewPath = dark
                         ? (entry.manifest.preview?.dark ?? entry.manifest.preview?.light)
                         : (entry.manifest.preview?.light ?? entry.manifest.preview?.dark)
@@ -916,13 +831,11 @@ export function SkinCenter({ t, runtime, theme, background, externalWallpaper, d
   )
 }
 
-/** Props the settings section binds for the skin-center card page. */
 export type SkinCenterSectionProps =
   (PropsRuntime<'settings.section'> | PropsRuntime<'web-ui.extension'>)
   & PropsLocale<'skinCenter'>
   & SkinCenterInjected
 
-/** Render the skin-center card as a first-level settings page. */
 export function SkinCenterSection(props: SkinCenterSectionProps): ReactNode {
   const { t, runtime, theme, background, externalWallpaper, delegated, preview, customTheme } = props
   return (

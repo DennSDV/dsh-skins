@@ -1,7 +1,3 @@
-/**
- * Legacy bridge tests (issue #506): one-shot migration of the retired
- * dsh-skin managed-section state into the v2 selection store.
- */
 
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -134,10 +130,6 @@ describe('stripManaged / stripLegacySkinState', () => {
     expect(out).toContain('ui-skin-center')
   })
 
-  // #1719: the host's plugin managers and the config editor write `{ id, name,
-  // disabled }` / `{ id, name, config }` rows. Removing only the id and name
-  // lines left the third merged into the entry above, so the file became
-  // `Map keys must be unique` YAML and the next boot died.
   it('removes the whole three-line id/name/disabled row (issue #1719)', () => {
     const patch = [
       '- id: web-ui-doctor',
@@ -151,7 +143,6 @@ describe('stripManaged / stripLegacySkinState', () => {
     const out = stripLegacySkinRows(patch)
     expect(out).not.toContain('ui-skin-maid-atelier')
     expect(out).not.toContain('disabled: true')
-    // The survivor is untouched: no key of the removed row merged into it
     expect(out).toBe('- id: web-ui-doctor\n  name: \'@linxin666/dsh-web-all/doctor\'\n  disabled: false\n')
   })
 
@@ -310,9 +301,6 @@ describe('migrateLegacySelection home/profile patch probing (issue #788)', () =>
     savedProfile = process.env.DSH_PROFILE
     savedSkinProfile = process.env.DSH_SKIN_PROFILE
     process.env.DSH_HOME = home
-    // The temp fixture writes profiles/web/cordis.patch.yml; a host-injected
-    // DSH_PROFILE (any value) would redirect patchPath to another profile and
-    // break the probing under test. Pin the selectors for determinism.
     delete process.env.DSH_PROFILE
     delete process.env.DSH_SKIN_PROFILE
   })

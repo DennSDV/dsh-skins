@@ -1,13 +1,4 @@
-/* In-GUI skin center styles. Scoped under the skin-center body attribute
-   (set by apply(), removed on dispose) so the card keeps its chrome while
-   any skin is live — including during try-on, when the active skin's own
-   attribute is temporarily retracted. All colors ride the GUI's --dsw-alias-*
-   semantic tokens (label/bg/border/brand/state), which the shell redefines
-   under body[data-ds-dark-theme] — so the card adapts to the dark theme and
-   is themed by the active (or tried-on) skin automatically. Never use bare
-   hex here: a token-less rule is a light-theme-only bug. */
 
-/* The section wrapper: one list that stacks the skin-center card rows. */
 body[data-dsh-skin-center] .sectionList {
   container-type: inline-size;
   list-style: none;
@@ -15,9 +6,6 @@ body[data-dsh-skin-center] .sectionList {
   padding: 0;
 }
 
-/* The plugin page itself: no outer frame. The settings page is one flat
-   column of groups divided by hairlines (the sparse reference layout), not a
-   card inside the settings panel. */
 body[data-dsh-skin-center] .pluginCard {
   list-style: none;
 }
@@ -67,10 +55,6 @@ body[data-dsh-skin-center] .cardBody > * {
   min-width: 0;
 }
 
-/* Looks other plugins paint (Wallpaper Engine, the delegated skins): a titled
-   group at the head of the page, one card per plugin side by side, a single
-   column when the page is narrow. They are not tiles in the skin grid: they
-   have no preview image to fill a thumbnail with, because the plugin paints. */
 body[data-dsh-skin-center] .pluginLooks {
   display: flex;
   flex-direction: column;
@@ -92,8 +76,6 @@ body[data-dsh-skin-center] .pluginLookGrid {
   gap: 12px;
 }
 
-/* Every plugin card keeps its actions and link on the bottom edge, so two
-   cards of different copy lengths still line their buttons up. */
 body[data-dsh-skin-center] .pluginLookCard {
   gap: 8px;
   padding: 14px;
@@ -104,10 +86,6 @@ body[data-dsh-skin-center] .pluginLookCard > .actions {
   margin-top: auto;
 }
 
-/* The head row gives its width to the name. The kind pill and the status pill
-   travel as one group that never breaks its own text, so when the row runs out
-   of room the group moves under the name instead of shaving it into an
-   ellipsis. */
 body[data-dsh-skin-center] .pluginLookCard .cardHead {
   flex-wrap: wrap;
   row-gap: 6px;
@@ -115,9 +93,6 @@ body[data-dsh-skin-center] .pluginLookCard .cardHead {
 
 body[data-dsh-skin-center] .pluginLookCard .cardHead .cardName {
   flex: 1 1 auto;
-  /* The name keeps its own width while the row can still wrap, so the pills
-     move under it instead of shaving it; once the card is narrower than the
-     name itself, the ellipsis on .cardName takes over. */
   min-width: min(100%, max-content);
 }
 
@@ -140,10 +115,6 @@ body[data-dsh-skin-center] .pluginLookMark {
   background: var(--dsw-alias-brand-primary, #2b7cd9);
 }
 
-/* Delegated skin card: the plain card shell plus what is its own: the kind
-   pill beside the name, the status line saying whether that plugin can paint
-   the page yet, and the docs link. The status line uses the label tokens, not
-   the warning ones: "not installed" is a state of the card, not a problem. */
 body[data-dsh-skin-center] .delegatedCard {
   overflow: hidden;
 }
@@ -153,15 +124,11 @@ body[data-dsh-skin-center] .delegatedBadge {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 500;
-  /* Body ink, not brand blue: the pill states what a row is, and a skin that
-     remaps the label tokens has to keep its own readable ink on this fill. */
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-3);
   border: 1px solid var(--dsw-alias-border-l2);
 }
 
-/* The look itself: what applying this row gives you. Quieter than the
-   tagline above it, which names the look and this explains it. */
 body[data-dsh-skin-center] .delegatedDescription {
   margin: 0;
   font-size: 12px;
@@ -169,8 +136,6 @@ body[data-dsh-skin-center] .delegatedDescription {
   color: var(--dsw-alias-label-secondary, #6b7280);
 }
 
-/* A reason the row withholds its selection buttons. That is the only state
-   worth a line of prose here, so it is the only one that gets one. */
 body[data-dsh-skin-center] .delegatedStatus {
   margin: 0;
   font-size: 12px;
@@ -184,14 +149,10 @@ body[data-dsh-skin-center] .delegatedLink {
   color: var(--dsw-alias-brand-primary, #1e63b8);
 }
 
-/* The stand-down notice: a state band that rides the warning tokens, so it
-   reads as a callout next to the skin list rather than as one more card. */
 body[data-dsh-skin-center] .externalWallpaperNotice {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* A notice band, not a box: one warning-colored rule on the left carries the
-     state, and the page keeps its flat hairline rhythm around it. */
   padding: 8px 0 8px 14px;
   border-left: 2px solid var(--dsw-alias-state-warning-primary, #b06000);
 }
@@ -211,7 +172,6 @@ body[data-dsh-skin-center] .externalWallpaperBody {
   color: var(--dsw-alias-label-secondary, #6b7280);
 }
 
-/* The install command: a copyable one-liner, so it reads as data, not prose. */
 body[data-dsh-skin-center] .externalWallpaperCommand {
   align-self: flex-start;
   max-width: 100%;
@@ -287,9 +247,6 @@ body[data-dsh-skin-center] .themeButtonActive {
   color: var(--dsw-alias-brand-primary, #1e63b8);
 }
 
-/* Theme mode and custom-theme scheme: every choice stays visible in a quiet
-   inset track, and the pressed one is marked by the sliding pill below.
-   Maintenance buttons keep the outlined `.themeButton` chrome. */
 body[data-dsh-skin-center] .segmentGroup {
   position: relative;
   display: inline-flex;
@@ -302,10 +259,6 @@ body[data-dsh-skin-center] .segmentGroup {
   background: var(--dsw-alias-bg-layer-2);
 }
 
-/* The sliding highlight (SegmentGroup.tsx writes its box): one box travels to
-   the pressed option instead of each option fading its own background in and
-   out. The 240ms glide is the reference control's own timing — the movement is
-   what makes the switch read, so it keeps playing under reduced motion. */
 body[data-dsh-skin-center] .segmentGroup .segmentPill {
   position: absolute;
   left: 0;
@@ -320,7 +273,6 @@ body[data-dsh-skin-center] .segmentGroup .segmentPill {
     height 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-/* The options paint above the pill, which is the control's first painted box. */
 body[data-dsh-skin-center] .segmentGroup .segmentButton {
   position: relative;
   z-index: 1;
@@ -355,9 +307,6 @@ body[data-dsh-skin-center] .segmentButtonActive {
     0 1px 2px rgb(0 0 0 / 10%);
 }
 
-/* While the pill stands in for it, the pressed option gives up that fill: the
-   pill IS the fill, and a second one would paint the same box twice. The rule
-   above stays as the fallback for the frame before the box is measured. */
 body[data-dsh-skin-center] .segmentGroup:has(.segmentPill) .segmentButtonActive {
   background: transparent;
   box-shadow: none;
@@ -397,19 +346,14 @@ body[data-dsh-skin-center] .card:hover {
   border-color: var(--dsw-alias-label-dimmed);
 }
 
-/* Skin grid: wallpaper-engine-style cards — a 16:9 preview thumbnail on top,
-   the name row and tagline beneath it, and the action buttons pinned to the
-   card bottom so rows stay aligned. */
 body[data-dsh-skin-center] .skinGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
   gap: 20px 16px;
 }
 
-/* No height:100% here: on a grid item with an aspect-ratio child it makes the
-   card taller than its own row track, so the card bottom overlapped the next
-   row ("cards touch") and the slack pooled above the button row. The default
-   grid stretch already equalizes the row. */
+/* No height: 100%: with an aspect-ratio child it overflows the grid row and
+   overlaps the next card; grid stretch already equalizes rows. */
 body[data-dsh-skin-center] .skinCard {
   gap: 8px;
   padding: 14px;
@@ -419,9 +363,6 @@ body[data-dsh-skin-center] .skinCard .actions {
   margin-top: auto;
 }
 
-/* The tagline clamps to two lines AND always reserves them: every card then
-   has the same thumb + name + blurb height, so a short blurb leaves no void
-   between the text and the button row (the full text stays on the tooltip). */
 body[data-dsh-skin-center] .skinCard .cardTagline {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -445,15 +386,12 @@ body[data-dsh-skin-center] .thumb {
   object-fit: cover;
 }
 
-/* Preview-less placeholder (the official look, or a skin without preview
-   files): a quiet token gradient; a skin accent overrides it inline. */
 body[data-dsh-skin-center] .thumbEmpty {
   width: 100%;
   height: 100%;
   background: linear-gradient(135deg, var(--dsw-alias-bg-layer-3), var(--dsw-alias-bg-layer-1));
 }
 
-/* State badges ride the thumbnail corners, same as the wallpaper grid. */
 body[data-dsh-skin-center] .thumbWrap .badge {
   position: absolute;
   right: 6px;
@@ -508,10 +446,6 @@ body[data-dsh-skin-center] .badge {
   border-radius: 999px;
 }
 
-/* A state pill keeps its semantic colour in the fill and the outline and takes
-   its text from the label token. Brand blue and the state colours are
-   affordance colours: as text they do not follow a skin's label remap, so they
-   lose the contrast that skin guarantees for ordinary primary text. */
 body[data-dsh-skin-center] .badgeActive {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-state-success-tertiary);
@@ -524,9 +458,6 @@ body[data-dsh-skin-center] .badgeTrying {
   border: 1px solid var(--dsw-alias-brand-primary);
 }
 
-/* The dimmed button fill is a mid-blue in dark themes, where the light label
-   ink falls below AA. Keep the semantic blue but use its darker business
-   tertiary plate instead; the light-theme pill keeps the dimmed fill. */
 body[data-ds-dark-theme][data-dsh-skin-center] .badgeTrying {
   background: var(--dsw-alias-state-business-tertiary);
 }
@@ -607,9 +538,6 @@ body[data-dsh-skin-center] .toolbar {
   margin: 4px 0 2px;
 }
 
-/* The bulk maintenance actions travel together: the toolbar spreads its
-   own children with space-between, so a bare third and fourth button would be
-   flung to the far edges instead of sitting beside "Verify integrity". */
 body[data-dsh-skin-center] .actionRow {
   display: flex;
   align-items: center;
@@ -750,9 +678,6 @@ body[data-dsh-skin-center] .offNote {
   color: var(--dsw-alias-label-secondary, #6b7280);
 }
 
-/* One settings group: label + control on one line, hint underneath, and a
-   hairline to the next group. No box around it: the page is divided by lines,
-   not by cards. */
 body[data-dsh-skin-center] .backgroundRow {
   display: flex;
   flex-direction: column;
@@ -787,8 +712,6 @@ body[data-dsh-skin-center] .backgroundValue {
   color: var(--dsw-alias-brand-primary, #2b7cd9);
 }
 
-/* Numeric stepper: same geometry and chrome as the harness's font-size
-   setting — a 36px grey plate, current value, stacked arrows and unit. */
 body[data-dsh-skin-center] .stepperControl {
   display: flex;
   flex: none;
@@ -859,9 +782,6 @@ body[data-dsh-skin-center] .stepperUnit {
   line-height: 22px;
 }
 
-/* Coarse adjustment (RangeBubble.tsx): a popover with one slider over the
-   stepper's whole range. Hidden through visibility, so a closed bubble takes no
-   pointer and no tab stop; the delay on visibility lets the fade finish. */
 body[data-dsh-skin-center] .rangeAnchor {
   position: relative;
   display: inline-flex;
@@ -900,8 +820,6 @@ body[data-dsh-skin-center] .rangeBubble[data-open] {
   transition: opacity 0.12s ease, transform 0.12s ease, visibility 0s;
 }
 
-/* The slider: a thin groove filled up to the thumb in the brand color, and a
-   round thumb that grows a little while it is held. */
 body[data-dsh-skin-center] .rangeSlider {
   appearance: none;
   display: block;
@@ -984,13 +902,6 @@ body[data-dsh-skin-center] .backgroundRange {
   height: 4px;
   margin: 0;
   border-radius: 999px;
-  /* The official default theme collapses every --dsw-alias-bg-layer-* token to
-     the panel background, so a layer-token track is invisible there. Paint the
-     track with the muted foreground token at partial alpha (soft groove on
-     light panels, lighter strip on dark panels, following the active skin's
-     token definitions), and keep the border-token outline so the groove stays
-     visible even when the foreground token drifts close to the panel
-     background (both fixes for issue #309 are kept together). */
   background: var(--dsw-alias-label-tertiary, #9aa4b5);
   background: color-mix(in srgb, var(--dsw-alias-label-tertiary, #9aa4b5) 45%, transparent);
   box-shadow: 0 0 0 1px var(--dsw-alias-border-l3, #cbd5e1);
@@ -1016,8 +927,6 @@ body[data-dsh-skin-center] .backgroundRange::-webkit-slider-thumb {
   appearance: none;
   width: 14px;
   height: 14px;
-  /* WebKit aligns the thumb top to the 4px track top; lift it by half the
-     difference so the thumb center rides the track center (#725). */
   margin-top: -5px;
   border-radius: 50%;
   border: 2px solid var(--dsw-alias-label-primary-foreground, #ffffff);
@@ -1055,7 +964,6 @@ body[data-dsh-skin-center] .backgroundHintMuted {
   color: var(--dsw-alias-label-tertiary, #9aa4b5);
 }
 
-/* Respect users who disable motion: no transitioned state changes. */
 @media (prefers-reduced-motion: reduce) {
   body[data-dsh-skin-center] .pluginCard,
   body[data-dsh-skin-center] .card,
@@ -1069,7 +977,6 @@ body[data-dsh-skin-center] .backgroundHintMuted {
 }
 
 
-/* --- Wallpaper Engine panel ------------------------------------------------ */
 
 body[data-dsh-skin-center] .wallpaperSection {
   display: flex;
@@ -1175,8 +1082,6 @@ body[data-dsh-skin-center] .customThemeCard {
   overflow: hidden;
 }
 
-/* The custom-theme editor opens below the row as a flat block: a hairline and
-   whitespace instead of a second box inside the card. */
 body[data-dsh-skin-center] .customThemeEditor {
   display: flex;
   flex-direction: column;
@@ -1418,7 +1323,6 @@ body[data-dsh-skin-center] .pageTotalInfo {
 }
 
 
-/* --- Manual-folder rows ---------------------------------------------------- */
 
 body[data-dsh-skin-center] .wallpaperDirs {
   display: flex;
@@ -1485,7 +1389,6 @@ body[data-dsh-skin-center] .wallpaperDirInput:focus {
   border-color: var(--dsw-alias-brand-primary);
 }
 
-/* --- In-app folder browser ------------------------------------------------- */
 
 body[data-dsh-skin-center] .dirBrowserOverlay {
   position: fixed;

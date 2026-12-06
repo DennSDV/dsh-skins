@@ -1,29 +1,3 @@
-/**
- * CSS safety worker tests (issue #98).
- *
- * The CSS safety pipeline runs in a short-lived worker process so the DSH
- * host never maps the lightningcss native addon. These tests pin the
- * properties that make that safe:
- *
- *  - the host half (source and built lib/index.js) cannot reach lightningcss;
- *  - the worker produces byte-identical output and maps violations and
- *    failures onto the same HTTP answers as the in-process pipeline;
- *  - the worker has exited before a request settles, and a timeout or a
- *    dispose leaves no orphan behind;
- *  - the pipeline serializes requests and holds a bounded number of them;
- *  - the lifecycle is per mount: disposing one mount never disables another;
- *  - no request can hang: a spawn failure, a post-answer hang and a full
- *    pipeline all settle with a typed error.
- *
- * The Windows rename probe reproduces the reported failure (ERR_PNPM_EPERM
- * while the addon is mapped) on a COPY of the package in a temp directory; it
- * never touches the real node_modules tree.
- *
- * Cleanup: temp trees are LEFT to the operating system. Nothing here deletes
- * a tree recursively: the rule is absolute, a recursive delete follows links,
- * and the cost of a leaked temp directory is far lower than the cost of
- * erasing the wrong tree.
- */
 
 import { execFileSync, fork, spawn } from 'node:child_process'
 import type { ForkOptions } from 'node:child_process'
@@ -68,22 +42,14 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const PACKAGE_ROOT = resolve(HERE, '..')
 const REQUIRE = createRequire(import.meta.url)
 
-/** A stylesheet that exercises scoping, tokens and nested rules. */
 const SAMPLE_CSS = ':root { --dsw-alias-bg-base: #112233; }\n' +
   '.panel { color: red; }\n' +
   '@media (min-width: 10px) { .q { color: blue; } }\n'
 
-/** A stylesheet that breaks the whitelist (@import is never allowed). */
 const VIOLATING_CSS = '@import url("https://example.invalid/x.css");\n'
 
-/** A stylesheet lightningcss cannot parse (a stray closing brace). */
 const BROKEN_CSS = '}\n'
 
-/**
- * A stub worker: the same IPC protocol as the real one, but without
- * lightningcss, so queue, timeout and dispose behavior can be driven
- * deterministically.
- */
 const STUB_WORKER = [
   "import { appendFileSync } from 'node:fs'",
   "const mode = process.env.DSH_STUB_MODE ?? 'ok'",
@@ -106,28 +72,10 @@ const STUB_WORKER = [
   '',
 ].join('\n')
 
-/**
- * Create a temp directory.
- *
- * The directory is left to the operating system: no recursive delete ever
- * runs here (the rule is absolute), and a temp directory holds only files
- * this test wrote.
- * @param prefix - the temp directory prefix.
- * @returns the directory path.
- */
 function makeTempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
 }
 
-/**
- * Assert that a tree holds no link and no real package path.
- *
- * The Windows probe copies a package tree; a link inside it would make the
- * copy reach outside the temp directory, and a path under node_modules would
- * mean the real installation was touched.
- * @param root - the tree to inspect.
- * @param forbidden - a path fragment that must not appear.
- */
 function assertNoLinksAndNoForbiddenPath(root: string, forbidden: string): void {
   const stack = [root]
   while (stack.length > 0) {
@@ -142,15 +90,7 @@ function assertNoLinksAndNoForbiddenPath(root: string, forbidden: string): void 
   }
 }
 
-/**
- * Rename a directory, retrying while the operating system still holds the
- * mapping of a file inside it.
- * @param from - the current path.
- * @param to - the new path.
- */
 async function renameWithRetry(from: string, to: string): Promise<void> {
-  // The operating system releases the mapping a moment after the process is
-  // gone; the rename is retried until it goes through.
   for (let attempt = 0; attempt < 100; attempt += 1) {
     try {
       renameSync(from, to)
@@ -162,7 +102,6 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
   }
 }
 
-/** Whether a process id is still alive. */
 function processAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -172,17 +111,12 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** Write the stub worker into a temp directory and return its path. */
 function writeStubWorker(dir: string): string {
   const path = join(dir, 'stub-worker.mjs')
   writeFileSync(path, STUB_WORKER)
   return path
 }
 
-/**
- * A fake child process for the failure paths the real one cannot be driven
- * into (a spawn error with no exit, a worker that answers and never dies).
- */
 class FakeChild extends EventEmitter {
   pid: number | undefined
   exitCode: number | null = null
@@ -207,22 +141,13 @@ class FakeChild extends EventEmitter {
 }
 
 afterEach(() => {
-  // The temp trees stay with the operating system; only the environment
-  // markers the stub worker reads are cleared here.
   delete process.env.DSH_STUB_LOG
   delete process.env.DSH_STUB_MODE
   delete process.env.DSH_STUB_PID_FILE
   delete process.env.DSH_STUB_DELAY_MS
-  // The fallback pipeline (used when a route factory gets no injected
-  // transform) is process-wide: it must not leak into the next test.
   void disposeDefaultSkinCssWorkers()
 })
 
-/**
- * Collect the static import graph of one source file.
- * @param file - the absolute path of the entry module.
- * @returns every module the entry reaches, plus the bare specifiers it uses.
- */
 function collectImports(file: string): { modules: string[]; bare: string[] } {
   const modules: string[] = []
   const bare: string[] = []
@@ -308,8 +233,6 @@ describe('css safety worker: host isolation', () => {
     const output = execFileSync(process.execPath, [probe, join(PACKAGE_ROOT, 'lib', 'index.js'), skinDir], {
       encoding: 'utf8',
       cwd: dir,
-      // A clean NODE_PATH keeps the probe on the package tree it must not
-      // reach through.
       env: { ...process.env, NODE_PATH: '' },
     })
     const report = JSON.parse(output) as {
@@ -433,7 +356,6 @@ describe('css safety worker: transform parity', () => {
       transformCss: (css, options) => scheduler.transform(css, options),
     })
     const route = routes.find((item) => item.kind === 'prefix')
-    // Fill the single slot, then ask for one more.
     const held = scheduler.transform('.a { color: red; }', { skinId: 'demo' })
     let status = 0
     let body = ''
@@ -456,13 +378,10 @@ describe('css safety worker: error classification', () => {
   it('treats only the stable kind marker plus violations as a violation', () => {
     const real = new SkinCssSafetyError('nope', ['a'])
     expect(isSkinCssSafetyViolation(real)).toBe(true)
-    // A lookalike that merely carries a violations array is a failure.
     const lookalike = Object.assign(new Error('nope'), { violations: ['a'] })
     expect(isSkinCssSafetyViolation(lookalike)).toBe(false)
-    // The right name without the marker is not enough either.
     const namedOnly = Object.assign(new Error('nope'), { name: 'SkinCssSafetyError', violations: ['a'] })
     expect(isSkinCssSafetyViolation(namedOnly)).toBe(false)
-    // The marker without a violations list is not a violation.
     const markerOnly = Object.assign(new Error('nope'), { kind: 'SkinCssSafetyError' })
     expect(isSkinCssSafetyViolation(markerOnly)).toBe(false)
     expect(isSkinCssSafetyViolation(new Error('plain'))).toBe(false)
@@ -491,7 +410,6 @@ describe('css safety worker: pipeline', () => {
     const stats = scheduler.stats()
     expect(stats.peakOutstanding).toBe(8)
     expect(stats.held).toBe(0)
-    // One worker at a time: the stub log alternates start/end.
     const lines = readFileSync(log, 'utf8').trim().split('\n')
     expect(lines.length).toBe(16)
     for (let index = 0; index < lines.length; index += 2) {
@@ -514,7 +432,6 @@ describe('css safety worker: pipeline', () => {
     const stats = scheduler.stats()
     expect(stats.held).toBe(8)
     expect(stats.rejected).toBe(4)
-    // The accepted work is not left hanging: dispose ends it.
     const settled = accepted.map((request) => expect(request).rejects.toBeInstanceOf(SkinCssTransformFailureError))
     await scheduler.dispose()
     await Promise.all(settled)
@@ -560,7 +477,6 @@ describe('css safety worker: pipeline', () => {
       scheduler.transform('.c { color: red; }', { skinId: 'demo' }),
     ]
     await new Promise((resolveWait) => setTimeout(resolveWait, 300))
-    // Attach the expectations before disposing: dispose rejects the requests.
     const settled = requests.map((request) => expect(request).rejects.toBeInstanceOf(SkinCssTransformFailureError))
     await scheduler.dispose()
     await Promise.all(settled)
@@ -578,7 +494,6 @@ describe('css safety worker: lifecycle', () => {
     expect(firstResult.code).toBe('/* stub */')
     await first.dispose()
 
-    // The remount gets its own scheduler: the disposed one must not disable it.
     const second = new SkinCssScheduler({ workerPath: worker, timeoutMs: 10_000 })
     try {
       const secondResult = await second.transform('.b { color: red; }', { skinId: 'demo' })
@@ -595,14 +510,12 @@ describe('css safety worker: lifecycle', () => {
     const first = new SkinCssScheduler({ workerPath: worker, timeoutMs: 10_000 })
     const second = new SkinCssScheduler({ workerPath: worker, timeoutMs: 10_000 })
     try {
-      // Both mounts are live at the same time.
       const [a, b] = await Promise.all([
         first.transform('.a { color: red; }', { skinId: 'demo' }),
         second.transform('.b { color: red; }', { skinId: 'demo' }),
       ])
       expect(a.code).toBe('/* stub */')
       expect(b.code).toBe('/* stub */')
-      // Disposing one mount leaves the other one working.
       await first.dispose()
       const after = await second.transform('.c { color: red; }', { skinId: 'demo' })
       expect(after.code).toBe('/* stub */')
@@ -621,7 +534,6 @@ describe('css safety worker: lifecycle', () => {
     expect(process.listenerCount('exit')).toBe(before + 1)
     await first.dispose()
     expect(process.listenerCount('exit')).toBe(before)
-    // A remount does not accumulate listeners.
     const second = new SkinCssScheduler({ workerPath: worker, timeoutMs: 10_000 })
     await second.transform('.a { color: red; }', { skinId: 'demo' })
     expect(process.listenerCount('exit')).toBe(before + 1)
@@ -633,14 +545,12 @@ describe('css safety worker: lifecycle', () => {
 describe('css safety worker: failure paths', () => {
   it('rejects promptly when the worker cannot be spawned', async () => {
     const scheduler = new SkinCssScheduler({
-      // A path that does not exist: fork throws synchronously.
       workerPath: join(makeTempDir('skin-css-nofork-'), 'missing-worker.mjs'),
       timeoutMs: 30_000,
     })
     const started = Date.now()
     await expect(scheduler.transform('.a { color: red; }', { skinId: 'demo' }))
       .rejects.toBeInstanceOf(SkinCssTransformFailureError)
-    // The failure is immediate, not a timeout wait.
     expect(Date.now() - started).toBeLessThan(5_000)
     await scheduler.dispose()
   }, 30_000)
@@ -661,7 +571,6 @@ describe('css safety worker: failure paths', () => {
     const failed = scheduler.transform('.a { color: red; }', { skinId: 'demo' })
     const next = scheduler.transform('.b { color: red; }', { skinId: 'demo' })
     await expect(failed).rejects.toBeInstanceOf(SkinCssTransformFailureError)
-    // The second request is served: the failure did not stall the pipeline.
     const result = await next
     expect(result.code).toBe('/* stub */')
     await scheduler.dispose()
@@ -675,12 +584,10 @@ describe('css safety worker: failure paths', () => {
       forkImpl: () => child as never,
     })
     const request = scheduler.transform('.a { color: red; }', { skinId: 'demo' })
-    // A spawn error without a pid: no exit will ever follow.
     setTimeout(() => { child.emit('error', Object.assign(new Error('spawn failed'), { code: 'ENOENT' })) }, 20)
     const started = Date.now()
     await expect(request).rejects.toBeInstanceOf(SkinCssTransformFailureError)
     expect(Date.now() - started).toBeLessThan(5_000)
-    // The pipeline advanced: the slot is free again.
     expect(scheduler.stats().active).toBe(0)
     await scheduler.dispose()
   }, 30_000)
@@ -693,13 +600,10 @@ describe('css safety worker: failure paths', () => {
       forkImpl: () => child as never,
     })
     const request = scheduler.transform('.a { color: red; }', { skinId: 'demo' })
-    // The worker answers but never exits.
     setTimeout(() => { child.emit('message', { type: 'result', code: '/* late */', warnings: [] }) }, 20)
     const started = Date.now()
-    // The late answer must not become the result.
     await expect(request).rejects.toBeInstanceOf(SkinCssTransformTimeoutError)
     expect(Date.now() - started).toBeLessThan(10_000)
-    // No second worker started while the unkillable run was still there.
     expect(scheduler.stats().active).toBe(1)
     await scheduler.dispose()
   }, 30_000)
@@ -712,7 +616,6 @@ describe('css safety worker: failure paths', () => {
       stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
     })
     const exited = new Promise<number | null>((resolve) => { child.on('exit', (code) => { resolve(code) }) })
-    // The parent goes away: the worker must not outlive it.
     child.disconnect()
     const code = await Promise.race([
       exited,
@@ -736,8 +639,6 @@ describe('css safety worker: windows addon mapping', () => {
       join(nativeDir, 'lightningcss.win32-x64-msvc.node'),
       join(copy, 'lightningcss.win32-x64-msvc.node'),
     )
-    // The copy never lives inside the real node_modules tree, and it holds no
-    // link that could reach out of it.
     assertNoLinksAndNoForbiddenPath(copy, 'node_modules')
 
     const child = spawn(process.execPath, [
@@ -745,8 +646,6 @@ describe('css safety worker: windows addon mapping', () => {
       `try { require(${JSON.stringify(join(copy, 'node', 'index.js'))}); console.log('loaded:' + Object.keys(require.cache).filter((key) => key.endsWith('.node')).join(',')) } catch (error) { console.log('failed:' + error.message) } setInterval(() => {}, 1000)`,
     ], {
       stdio: ['ignore', 'pipe', 'inherit'],
-      // The addon under test is the one inside the copy: a NODE_PATH that
-      // reaches the real package tree would map the real addon instead.
       env: { ...process.env, NODE_PATH: '' },
     })
     let loadedOutput = ''
@@ -759,11 +658,9 @@ describe('css safety worker: windows addon mapping', () => {
     })
     await loaded
     expect(loadedOutput, 'the probe child must map the addon inside the copy').toContain('loaded:' + join(copy, 'lightningcss.win32-x64-msvc.node'))
-    // The mapped addon blocks the rename a package manager performs.
     expect(() => renameSync(copy, `${copy}-renamed`)).toThrow(/EPERM|EACCES/)
     child.kill()
     await new Promise((resolveExited) => child.on('exit', () => resolveExited(undefined)))
-    // Once the process is gone, the addon is unmapped and the rename works.
     await renameWithRetry(copy, `${copy}-renamed`)
   }, 60_000)
 })

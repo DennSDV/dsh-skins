@@ -1,11 +1,3 @@
-/**
- * Evidence verification: the screenshots a pull request pastes into its
- * description must be the same bytes as the files it commits under the evidence
- * directory, or the submission is refused before human review.
- *
- * These cover the pure parts (URL extraction and the decision); the network path
- * is exercised read-only against real pull requests when the policy changes.
- */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'

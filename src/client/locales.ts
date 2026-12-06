@@ -1,10 +1,4 @@
-/**
- * Skin-center locale dictionaries. The plugin-card name, its description,
- * and every control of the in-GUI skin center is localized through the
- * standard `t` seat.
- */
 
-/** Copy keys owned by this plugin. */
 export type SkinCenterKey =
   | 'title'
   | 'cardDescription'

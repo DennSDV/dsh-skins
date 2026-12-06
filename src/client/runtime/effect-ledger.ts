@@ -1,30 +1,11 @@
-/**
- * Effect ledger (issue #506, contract section 6).
- *
- * Every runtime effect a skin activation creates — style tags, CSS variable
- * overrides, decoration-layer content, listeners, hook cleanups — is recorded
- * here as an append-only entry bound to its activation identity. Switching
- * skins releases the old activation's entries in reverse order; disposal is
- * idempotent and may run 0, 1 or N times.
- *
- * lifecycleScope split:
- *  - "activation": everything injectable — released on every skin switch;
- *  - "component": skin static assets and the user's selection — survive
- *    switches, reloads and HMR. The ledger only tracks activation scope.
- *
- * Pure logic, no DOM types required (entries are opaque teardown closures).
- */
 
 export type EffectKind = 'create' | 'bind' | 'replace' | 'release' | 'cleanup-failed'
 
 export interface EffectLedgerEntry {
-  /** Monotonic sequence number (append-only). */
   seq: number
   activationId: number
   kind: EffectKind
-  /** Human-readable label for diagnostics (e.g. "style:skin.css"). */
   label: string
-  /** For replace: the seq of the superseded entry. */
   replacesSeq?: number
   at: number
 }
@@ -37,28 +18,11 @@ interface LiveEffect {
 }
 
 export interface EffectLedger {
-  /** Start a new activation identity. Returns its id. */
   beginActivation(): number
-  /**
-   * Record an effect under the activation. The teardown must be idempotent.
-   * Throws if the activation was already disposed (fail-closed: no orphan
-   * effects after a switch).
-   */
   record(activationId: number, label: string, teardown: () => void): number
-  /**
-   * Record that `label` replaces a previous entry (e.g. decoration-layer
-   * content swap). The replaced entry is released immediately.
-   */
   replace(activationId: number, label: string, previousSeq: number | undefined, teardown: () => void): number
-  /**
-   * Release every live effect of the activation, newest first. Idempotent;
-   * individual teardown failures are caught and logged as cleanup-failed
-   * entries (one failing teardown never blocks the rest).
-   */
   disposeActivation(activationId: number): void
-  /** Whether disposeActivation has run for this activation. */
   isDisposed(activationId: number): boolean
-  /** Read-only view of the append-only log (diagnostics / tests). */
   entries(): readonly EffectLedgerEntry[]
 }
 
@@ -82,8 +46,6 @@ export function createEffectLedger(now: () => number = () => Date.now()): Effect
     try {
       effect.teardown()
     } catch {
-      // A failing teardown must never block the remaining cleanup; the
-      // failure itself is a ledger fact for diagnostics.
       push(activationId, 'cleanup-failed', effect.label)
     }
   }

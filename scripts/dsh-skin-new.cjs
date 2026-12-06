@@ -1,36 +1,17 @@
 #!/usr/bin/env node
 'use strict'
 
-/**
- * dsh-skin-new — scaffold a new skin for the dsh-web skin collection
- * (v2 pure asset directories, issue #506).
- *
- * Generates skins/<name>/: a v2 skin.json
- * (contracts/skin-manifest-v2.schema.json), a skin.css template with both
- * token suites (:root light values + body[data-ds-dark-theme] dark values,
- * --dsw-alias-* placeholders), a preview/ placeholder note, and bilingual
- * README stubs. A skin is pure assets — no package.json, no tsdown, no
- * tsconfig, no build step; the skin-center package is the only loader.
- *
- * Usage:
- *   node scripts/dsh-skin-new.cjs <kebab-case-name>
- *
- * See CONTRIBUTING.md for the submission flow.
- */
 
 const fs = require('node:fs')
 const path = require('node:path')
 
-/** Markdown inline-code backtick, so templates below stay plain strings. */
 const BT = String.fromCharCode(96)
 
 const ROOT = path.resolve(__dirname, '..')
 const SKINS_DIR = path.join(ROOT, 'skins')
 
-/** kebab-case per the DSH skill/package naming rule. */
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-/** 'blue-fantasy' -> 'Blue Fantasy' (display name). */
 function displayName(name) {
   return name.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
 }
@@ -233,7 +214,6 @@ function main() {
     process.exit(1)
   }
 
-  // order: max existing + 1
   let order = 1
   for (const entry of fs.readdirSync(SKINS_DIR)) {
     const skinJsonPath = path.join(SKINS_DIR, entry, 'skin.json')

@@ -1,15 +1,5 @@
 name: Submission policy
 
-# Refuses a submission before human review when
-#   1. the account is on the blocked list,
-#   2. the title or description announces a prohibited subject, or
-#   3. a skin pull request's evidence screenshots are not byte-identical to the
-#      files it commits under the evidence directory.
-# All three rules are data in .github/submission-policy.json.
-#
-# pull_request_target with the checkout pinned to the base commit, so the policy
-# file and these scripts always come from the base branch: a fork cannot edit
-# them, and the pull request's own code is never checked out or executed here.
 
 on:
   pull_request_target:

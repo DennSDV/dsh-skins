@@ -1,4 +1,3 @@
-/** A numeric stepper matching the harness's own font-size setting control. */
 
 import { useState, type ReactNode } from 'react'
 import { RangeBubble } from './RangeBubble.tsx'
@@ -16,27 +15,17 @@ export interface StepperControlProps {
   onChange: (value: number) => void
 }
 
-/** Round a stepped value without float drift (0.3 + 0.1 style errors). */
 function stepped(value: number, step: number): number {
   const precision = Math.max(0, (String(step).split('.')[1] ?? '').length)
   return Number(value.toFixed(precision))
 }
 
-/** Clamp one step; the bound owns the endpoint exactly. */
 function adjacent(value: number, direction: 1 | -1, min: number, max: number, step: number): number {
   if (direction > 0 && value >= max) return max
   if (direction < 0 && value <= min) return min
   return stepped(Math.min(max, Math.max(min, value + direction * step)), step)
 }
 
-/**
- * Official-style numeric stepper: current value, stacked increment/decrement
- * arrows and a unit. Both buttons are ordinary buttons, so keyboard and
- * assistive activation behave natively. Resting the pointer on it raises the
- * coarse slider bubble (RangeBubble.tsx) across the whole range: the value
- * follows the thumb while it moves and is written once, on release, so a drag
- * never floods the store with every intermediate value.
- */
 export function StepperControl(props: StepperControlProps): ReactNode {
   const { value, min, max, step, disabled = false, ariaLabel } = props
   const [live, setLive] = useState<number | null>(null)

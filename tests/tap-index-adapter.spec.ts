@@ -1,6 +1,3 @@
-/**
- * Skin index adapter tests: structured rows, stamping, fallback, fail-closed paths.
- */
 
 import { describe, expect, it } from 'vitest'
 
@@ -54,8 +51,6 @@ describe('stampSkinAttribute', () => {
 
 describe('skinLinkTags', () => {
   it('emits stylesheet only without patches', () => {
-    // Document-relative: no leading slash, so a sub-path mount resolves it under
-    // the prefix instead of against the origin (issue #2063).
     expect(skinLinkTags('harbor', false)).toBe(
       '<link rel="stylesheet" href="api/skin-center/v2/skins/harbor/stylesheet" data-dsh-skin-link="stylesheet">')
   })
@@ -211,12 +206,9 @@ describe('makeSkinIndexTap', () => {
 
     // When the document is tapped
     // Then it carries no skin: no stamp to scope the skin's CSS to, no
-    // stylesheet to paint a frame of skin with
     const out = tap(HTML)
     expect(out).not.toContain('data-dsh-skin=')
     expect(out).not.toContain('data-dsh-skin-link')
-    // And it is marked as withheld-for-prediction, so the browser half's boot
-    // activation stands down too instead of refilling the gap (#51)
     expect(out).toContain(`${WALLPAPER_EXPECTED_ATTR}=""`)
   })
 

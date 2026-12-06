@@ -1,14 +1,5 @@
 // @vitest-environment jsdom
 
-/**
- * The card marks the activations the user just asked for (issue #49).
- *
- * Try-on and apply are the two paths a person clicks, and they are the two the
- * delegated wallpaper plugin must be able to see: each claims the stage once so
- * the public `html[data-dsh-skin]` stamp flips. Every other switch the card
- * makes (a rollback, the stock look) stays unmarked, because a claim it cannot
- * honour would only misreport the page as painting.
- */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +16,6 @@ import { CUSTOM_THEME_DEFAULTS, type CustomThemeConfig } from '../src/core/custo
 
 const t = (key: SkinCenterKey): string => zh[key] ?? key
 
-/** Minimal writable settings form: the custom theme card reads and writes it. */
 function customScope(): ConfigForm<CustomThemeConfig> {
   let value = { ...CUSTOM_THEME_DEFAULTS } as CustomThemeConfig
   const listeners = new Set<() => void>()
@@ -104,8 +94,6 @@ async function renderSkinCenter(): Promise<void> {
       } as never}
       customTheme={customTheme}
       theme={{
-        // A stable snapshot reference: useSyncExternalStore re-renders on a
-        // changed one, and a fresh object per call never settles.
         getTheme: () => themeSnapshot as never,
         subscribe: () => () => {},
         setTheme: () => {},

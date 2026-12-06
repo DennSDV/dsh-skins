@@ -1,8 +1,3 @@
-/**
- * Tests for the primary-action token contract audit (issue #506 follow-up).
- * The audit is warning-only; the loader completion keeps every outcome
- * legible, so these tests pin the messaging, not a fail-closed policy.
- */
 
 import { readFileSync } from 'node:fs'
 
@@ -57,7 +52,6 @@ describe('auditTokenContract completeness', () => {
   it('warns when a brand anchor exists without an invert pair', () => {
     const css = ':root { --dsw-alias-brand-primary: #2fbf8f; }'
     const warnings = audit(css).warnings
-    // fill and hover are satisfied by the brand anchor; the foreground is not.
     expect(warnings.some((w) => w.includes('label-primary-foreground'))).toBe(true)
     expect(warnings.every((w) => !w.includes('button-primary-fill" is not'))).toBe(true)
     expect(warnings.some((w) => w.includes('contrast'))).toBe(true)

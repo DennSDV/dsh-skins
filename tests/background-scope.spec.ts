@@ -111,7 +111,6 @@ describe('scope replay protection (#1109, #1107)', () => {
   })
 
   it('rejects revision bumps when user layer is and remains empty (#1184)', () => {
-    // Other plugin (e.g. agent-default-model) bumps revision while skin-background user layer is empty
     const result = reconcileSkinBackgroundScope(
       current,
       { revision: 8, user: undefined },
@@ -152,7 +151,6 @@ describe('boot document sync gate (#1375)', () => {
     const docLands = reconcileSkinBackgroundPublication(state, current, { revision: 7, user: staleZeros })
     expect(docLands.patch).toBeNull()
     state = { ...docLands.state, v2Loaded: true }
-    // GET completion re-runs the reconcile with the same snapshot on the wire.
     const afterLoad = reconcileSkinBackgroundPublication(state, current, { revision: 7, user: staleZeros })
     expect(afterLoad.patch).toBeNull()
   })
@@ -165,7 +163,6 @@ describe('boot document sync gate (#1375)', () => {
     }
     const docLands = reconcileSkinBackgroundPublication(state, current, { revision: 7, user: staleZeros })
     expect(docLands.patch).toBeNull()
-    // WS replay of the same document with a bumped revision stays rejected.
     const replay = reconcileSkinBackgroundPublication(docLands.state, current, { revision: 9, user: staleZeros })
     expect(replay.patch).toBeNull()
   })

@@ -31,7 +31,6 @@ interface PendingWrite {
   reject(error: unknown): void
 }
 
-/** Owns the custom-theme configuration section and its inert-by-default style. */
 export class CustomThemeController {
   private readonly scope: ConfigForm<CustomThemeConfig>
   private readonly doc: Document
@@ -199,14 +198,6 @@ export class CustomThemeController {
     this.publish()
   }
 
-  /**
-   * Identity of the settings section a refused write addressed, for the error a
-   * user sees. It carries the Host's own status and revision — which entry
-   * answered, whether it can be written, and at which revision — and never any
-   * stored configuration value, so a refused save can be diagnosed from the
-   * message alone without exposing what the user configured.
-   * @returns a short diagnostic fragment naming the section and its state.
-   */
   private sectionState(): string {
     const snapshot = this.scope.getSnapshot()
     const revision = snapshot.revision === undefined ? 'none' : String(snapshot.revision)
@@ -238,9 +229,6 @@ export class CustomThemeController {
       const write = this.writeQueue.shift()
       if (write === undefined) break
       try {
-        // The form contract answers `false` for a write the Host refused or
-        // skipped, and rejects when the transport itself failed; both leave
-        // the stored profile unchanged, so neither may count as saved.
         const accepted = await this.scope.set(write.field, write.value)
         if (!accepted) throw new Error(`the Host did not accept the custom theme setting (${this.sectionState()})`)
       } catch (error) {

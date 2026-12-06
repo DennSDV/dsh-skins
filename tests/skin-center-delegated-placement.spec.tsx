@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The delegated row's place in the card.
- *
- * It is a card at the head of the page, beside the Wallpaper Engine card, not a
- * tile in the skin grid: the plugin paints this look, so there is no preview
- * image to fill a 16:9 thumbnail with. The grid is for the asset directories
- * this package loads, each with an image to show.
- */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -62,14 +54,10 @@ const delegatedSkin: CatalogSkin = {
 let root: Root
 let host: HTMLDivElement
 
-// useSyncExternalStore re-reads its snapshot on every render and loops forever
-// when each read is a fresh object, so both stores below hand back one
-// reference for the whole test.
 const CONTROLLER_STATE = { active: null, stoodDown: false, trying: null, previewing: false }
 const CUSTOM_THEME_STATE = { applied: false, previewing: false }
 const THEME_SNAPSHOT = { active: { colorScheme: 'light' } }
 
-/** The catalog the card reads: one asset skin plus the delegated row. */
 function render(options: { installed?: boolean; theme?: DelegatedThemeState; delegated?: unknown } = {}): Promise<void> {
   const installed = options.installed ?? false
   const catalog = [assetSkin, { ...delegatedSkin, manifest: { ...delegatedSkin.manifest, delegated: { ...(delegatedSkin.manifest as never as { delegated: Record<string, unknown> }).delegated, installed } } } as unknown as CatalogSkin]
@@ -153,8 +141,6 @@ describe('the delegated row placement', () => {
     // eslint-disable-next-line no-bitwise
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    // And the grid holds only tiles: the official one and the asset skin. The
-    // delegated row is a sibling of the grid, never one of its cells.
     expect(asset).toHaveLength(2)
     expect(grid!.querySelector('[data-delegated-skin]')).toBeNull()
     expect(row!.parentElement).not.toBe(grid)
@@ -169,7 +155,6 @@ describe('the delegated row placement', () => {
     const enableSwitch = host.querySelector('[role="switch"]')
 
     // Then the delegated card sits in the titled group, and the group comes
-    // before the skin center's own switch and settings
     expect(group?.querySelector('h3')?.textContent).toBe(zh.pluginLooksTitle)
     expect(group?.querySelector('[data-delegated-skin="claude-style"]')).not.toBeNull()
     // eslint-disable-next-line no-bitwise
@@ -189,7 +174,6 @@ describe('the delegated row placement', () => {
     })
 
     // Then the row offers the selection instead of the install, and its body
-    // is the dictionary's copy in the interface language, not English words
     expect(host.textContent).toContain(zh.delegatedSkinDescriptionClaudeStyle)
     expect(Array.from(host.querySelectorAll('button')).map(b => b.textContent))
       .toContain(zh.apply)

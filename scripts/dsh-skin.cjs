@@ -1,48 +1,16 @@
 #!/usr/bin/env node
 'use strict'
 
-/**
- * dsh-skin — skin tooling for the DSH Web GUI (v2, issue #506).
- *
- * Skins are pure asset directories (skin.json + skin.css + optional
- * patches.css / hooks.mjs / assets/). The skin-center package is the only
- * loader; this CLI validates, installs and selects skins. It never touches
- * cordis.patch.yml — switching is a client-side atomic swap, and the next
- * page load picks the selection up through the tapIndex adapter.
- *
- * Commands:
- *   dsh-skin validate <dir>     validate a skin directory against the v2 contract
- *   dsh-skin install <dir>      validate, then copy into $DSH_HOME/skins/<id>/
- *                               [--force overwrites; hooks-bearing skins need --allow-hooks
- *                                and still only run their declarative parts (hooks require
- *                                in-repo review)]
- *   dsh-skin uninstall <id>     remove a user-installed skin (built-ins refuse)
- *   dsh-skin use <id>           select a skin (the GUI picks it up on next load)
- *   dsh-skin use official       restore the official stock look
- *   dsh-skin list               show the catalog (origin, warnings, diagnostics)
- *   dsh-skin current            print the selected skin id (or "none")
- *
- * The validator/transformer are imported from the skin-center package's
- * built lib — never re-implemented here.
- */
 
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const LIB_PATH = path.join(__dirname, '..', 'lib', 'index.js')
-/**
- * The CSS safety transform lives in its own bundle (issue #98): the package
- * root must stay free of lightningcss so the DSH host never maps the native
- * addon. Older packages carry the transform at the root instead, hence the
- * fallback in loadLib().
- */
 const CSS_SAFETY_LIB_PATH = path.join(__dirname, '..', 'lib', 'css-safety.js')
 
-/** One skin id: a plain directory name, never a path (mirrors the skin-center contract). */
 const SKIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
-/** Load the skin-center contract surface (ESM lib from this CJS CLI). */
 async function loadLib() {
   try {
     const lib = await import(pathToFileURL(LIB_PATH).href)
@@ -56,7 +24,6 @@ async function loadLib() {
   }
 }
 
-/** Validate one skin directory; returns a report object. */
 async function validateDir(lib, dir) {
   const report = { ok: true, errors: [], warnings: [], manifest: null }
   const manifestPath = path.join(dir, 'skin.json')
@@ -112,8 +79,6 @@ async function validateDir(lib, dir) {
       else report.errors.push(`${label}: ${error.message}`)
     }
   }
-  // Primary-action token contract audit (warning-only; the loader completes
-  // partial sets, so gaps never block an install).
   if (auditEntries.length > 0) {
     report.warnings.push(...lib.auditTokenContract(auditEntries).warnings)
   }
@@ -167,8 +132,6 @@ async function cmdUninstall(id) {
   const lib = await loadLib()
   const userRoot = path.resolve(lib.userSkinsDir())
   const target = path.resolve(userRoot, id)
-  // The id is raw argv: without this guard "uninstall .." resolves to $DSH_HOME
-  // itself and the recursive delete below takes the whole home with it.
   if (!SKIN_ID.test(id) || !target.startsWith(userRoot + path.sep)) {
     console.error(`dsh-skin: refusing "${id}" — a skin id is a directory name, not a path`)
     process.exit(1)

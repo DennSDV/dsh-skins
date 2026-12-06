@@ -112,10 +112,8 @@ describe('active-state persistence (issue #678: atomic write)', () => {
       throw new Error('simulated crash')
     })
     expect(() => writeActiveSelection(path, 'skin-b')).toThrow('simulated crash')
-    // The half-written temp file must never replace the previous document.
     expect(readActiveSelection(path)).toBe('skin-a')
     expect(readFileSync(path, 'utf8')).toContain('"skin-a"')
-    // The failed attempt must clean up its temp directory.
     expect(readdirSync(dir)).toEqual(['skin-center-active.json'])
   })
 })

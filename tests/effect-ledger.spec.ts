@@ -1,7 +1,3 @@
-/**
- * Effect ledger tests (issue #506): append-only, activation-scoped,
- * idempotent disposal, fail-closed recording after disposal.
- */
 
 import { describe, expect, it, vi } from 'vitest'
 

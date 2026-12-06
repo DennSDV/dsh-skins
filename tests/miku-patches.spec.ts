@@ -1,24 +1,3 @@
-/**
- * miku session-header band guards (issue #71).
- *
- * The skin declares a full-viewport illustration plus a scrim gradient
- * (`contributes.backgroundMedia.light.scrim`, alpha 0.50 at the top). The
- * session header then paints a second translucent layer on
- * `[data-slot='conversation.header'] > header`, so what a user sees over the
- * artwork is the product of the two:
- *
- *   composed = 1 - (1 - scrim) * (1 - band)
- *
- * The shipped values (#fbfdffe0 / #fbfdffb8 = 0.878 / 0.722) composed to
- * 0.94 -> 0.86, an opaque plate. The host renders that header even on the
- * empty hero screen, where it is the only thing covering the artwork, so its
- * hard lower edge cut the illustration's top 40 CSS px in two.
- *
- * Each value is a single declaration an unrelated edit could silently restore,
- * so this spec pins the declarations, the design language around them (a band
- * plus its hairline, not a mask), and the composed opacity they produce over
- * the scrim the manifest actually declares, for both themes.
- */
 
 // @vitest-environment jsdom
 
@@ -28,9 +7,6 @@ import { describe, expect, it } from 'vitest'
 
 import { transformSkinCss } from '../src/core/css-safety/transform.ts'
 
-// Path-based like the other jsdom specs: under the jsdom environment the URL
-// base of import.meta.url is not a file: URL, so resolving from __dirname is
-// the stable form.
 const SKIN_ID = 'miku'
 const SCOPE = `html[data-dsh-skin="${SKIN_ID}"]`
 const LIGHT_HEAD = "[data-slot='conversation.header'] > header"
@@ -42,7 +18,6 @@ const MANIFEST = JSON.parse(readFileSync(resolve(DIR, 'skin.json'), 'utf8')) as 
   contributes: { backgroundMedia: Record<'light' | 'dark', { scrim: string }> }
 }
 
-/** The declaration block of the rule whose selector list starts with `head`. */
 function block(head: string): string {
   const escaped = head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const match = new RegExp('^' + escaped + ',?$', 'm').exec(CSS)
@@ -56,7 +31,6 @@ interface Stop {
   a: number
 }
 
-/** The band gradient's own stops, as authored (#rrggbbaa). */
 function bandStops(head: string): Stop[] {
   const declarations = block(head)
   expect(declarations, 'the band rule must declare a gradient').toContain('background: linear-gradient(180deg,')
@@ -66,7 +40,6 @@ function bandStops(head: string): Stop[] {
   }))
 }
 
-/** Alpha of the scrim's first stop, the layer the band is composited onto. */
 function scrimTopAlpha(theme: 'light' | 'dark'): number {
   const scrim = MANIFEST.contributes.backgroundMedia[theme].scrim
   const match = /rgba\([^)]*,\s*([\d.]+)\)\s*0%/.exec(scrim)
@@ -74,26 +47,14 @@ function scrimTopAlpha(theme: 'light' | 'dark'): number {
   return Number(match![1])
 }
 
-/** What is left of the artwork after both translucent layers were painted over it. */
 function composedOpacity(scrim: number, band: number): number {
   return 1 - (1 - scrim) * (1 - band)
 }
 
-/**
- * The ceiling a band may reach before it stops being a veil and becomes a
- * mask. The shipped light band composed to 0.94 and its dark counterpart to
- * 0.86; each ceiling sits a little above the fixed values, so a slightly
- * stronger tint can still pass while the mask cannot come back.
- */
 const MAX_COMPOSED = { light: 0.7, dark: 0.45 } as const
 
-/** How much opacity the band may add on top of the scrim alone. */
 const MAX_ADDED = 0.125
 
-/**
- * Ceiling for one authored stop, expressed in 8-bit alpha so the boundary is
- * exact: the darkest fixed stop is #0e1a2b4d (77/255 = 0.302).
- */
 const MAX_STOP_ALPHA = 0x4d / 255
 
 describe('miku session-header band: authored translucency (#71)', () => {
@@ -115,8 +76,6 @@ describe('miku session-header band: authored translucency (#71)', () => {
     // Given both band rules
     // When their stop alphas are read
     // Then every stop stays in the veil range: above zero (the band is the
-    // skin's design language) and at most the darkest fixed stop, so the
-    // artwork still shows through it
     for (const head of [LIGHT_HEAD, DARK_HEAD]) {
       for (const stop of bandStops(head)) {
         expect(stop.a, head + ' stop ' + stop.hex).toBeGreaterThan(0)
@@ -129,7 +88,6 @@ describe('miku session-header band: authored translucency (#71)', () => {
     // Given the band rule
     // When its declarations are read
     // Then the design language survives: a translucent band plus one hairline,
-    // which is a deliberate 1px line rather than a 40px mask
     expect(block(LIGHT_HEAD)).toContain('border-bottom: 1px solid var(--miku-hairline) !important')
   })
 })
@@ -139,7 +97,6 @@ describe('miku session-header band: composed opacity over the declared scrim (#7
     // Given the manifest's light scrim (0.50 at the top)
     // When the band's bottom stop is composited onto it
     // Then the seam to the bare scrim is a few percent, not the 0.36 that made
-    // the illustration's top edge a hard line
     const scrim = scrimTopAlpha('light')
     const stops = bandStops(LIGHT_HEAD)
     const top = composedOpacity(scrim, stops[0].a)

@@ -1,24 +1,6 @@
-/**
- * Shared shell rendering corrections for every visual mode owned by the skin
- * center (issue #954). The official shell exposes stable slot / composer
- * anchors, while the workspace-list fade itself is still a CSS-module class.
- * Keep that fallback scoped below sidebar.workspaces so an unrelated animation
- * or overlay whose class contains "fade" is never affected.
- *
- * The stylesheet is inert for the stock look: a catalog skin or a custom theme
- * must be active. The wallpaper mode left this adapter with the built-in
- * Wallpaper Engine bridge (issue #39): the delegated plugin owns the shell
- * corrections for its own backdrop, and this plugin's visual work stands down
- * entirely while that plugin renders. The sheet is installed once per runtime
- * and removed with that runtime, so disabling the plugin restores the shell
- * unchanged.
- * @module @linxin666/dsh-client-ui-skin-center/runtime/shell-rendering
- */
 
-/** Marker owned by the shared shell-rendering stylesheet. */
 export const SHELL_RENDERING_STYLE_ATTR = 'data-dsh-shell-rendering'
 
-/** Fallback composer seat height for scrollport bottom clearance (px). */
 export const DEFAULT_COMPOSER_CLEARANCE_PX = 100
 
 const ACTIVE_VISUAL_SELECTOR = [
@@ -32,14 +14,9 @@ const COMPOSER_SEAT_SELECTORS = [
   '[data-dsh-surface="composer"]',
 ]
 
-/** Build the inert-by-default public rendering corrections. */
 export function shellRenderingCss(): string {
   const scopes = ACTIVE_VISUAL_SELECTOR.split(', ')
   const scoped = (selector: string): string => scopes.map(scope => `${scope} ${selector}`).join(',\n')
-  /* A body child that owns a full-viewport box is the one case where every
-     head above is wrong: these are host shells, not skin paint. ${scoped(...)}
-     would keep the guard inert exactly where the defect lives (the stock
-     install), so this block stays unscoped on purpose. */
   return `
     /* macOS window-drag guard. The official base stylesheet turns every DIRECT
        body child into a "-webkit-app-region: no-drag" region (its selector
@@ -261,7 +238,6 @@ export function shellRenderingCss(): string {
   `
 }
 
-/** Install the shared corrections and return their idempotent teardown. */
 export function installShellRenderingAdapter(doc: Document): () => void {
   if (doc.head === null) return () => {}
   const existing = doc.head.querySelector<HTMLStyleElement>(`style[${SHELL_RENDERING_STYLE_ATTR}]`)
@@ -282,9 +258,6 @@ export function installShellRenderingAdapter(doc: Document): () => void {
   let scheduledFrame: number | null = null
   let disposed = false
 
-  // The shell mounts one composer seat per conversation; keep the resolved
-  // element while it stays connected instead of re-querying the body for every
-  // mutation batch (issue #954 follow-up: streaming produced many queries/s).
   const resolveComposer = (): Element | null => {
     if (observedComposer !== null && observedComposer.isConnected) return observedComposer
     return doc.body === null ? null : doc.body.querySelector(composerSelector)
@@ -307,15 +280,11 @@ export function installShellRenderingAdapter(doc: Document): () => void {
     if (rect.height <= 0) return
     const root = doc.documentElement
     const next = `${Math.ceil(rect.height)}px`
-    // Skip the custom-property write (and its forced style invalidation) while
-    // the measured height still matches what is already applied.
     if (next === appliedHeight || root === null) return
     appliedHeight = next
     root.style.setProperty('--dsh-composer-height', next)
   }
 
-  // Coalesce mutation bursts into at most one measure/write per frame; the
-  // disposer cancels whatever is still scheduled.
   const scheduleSync = (): void => {
     if (scheduledFrame !== null || disposed) return
     if (win === null || typeof win.requestAnimationFrame !== 'function') {

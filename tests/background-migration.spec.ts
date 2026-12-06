@@ -1,7 +1,3 @@
-/**
- * Background-migration tests (issue #996): the one-shot copy of a customized
- * legacy skin-background settings section into the v2 active-state document.
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,7 +67,6 @@ describe('migrateBackgroundFromSettings', () => {
       }),
     })
     expect(result.migrated).toBe(false)
-    // The state document stays clean: no background key materialized.
     expect(readActiveState(statePath).background).toBeNull()
   })
 

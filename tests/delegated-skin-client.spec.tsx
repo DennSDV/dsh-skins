@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Delegated skins in the browser half: the marker watcher, the controller's
- * withheld activation, and the card row.
- *
- * A delegated skin is a real selection that paints nothing. Three properties
- * have to hold together, and each of them fails loudly if it is wrong:
- *
- *  - the page never claims a skin it is not painting, so html[data-dsh-skin]
- *    stays off and the plugin that owns the visual is never told to stand down;
- *  - the selection is still committed and still restored, so the delegated look
- *    survives a reload and any other skin takes the page back in one click;
- *  - the card offers the row only when the plugin is really on the page and its
- *    build can hand the page back, because two owners of one shell is the
- *    failure the whole delegation exists to prevent.
- */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,7 +15,6 @@ import type { CatalogSkin } from '../src/client/runtime/boot.ts'
 
 const MARKERS = { bodyAttr: 'data-dsh-claude-style', handoffAttr: 'data-dsh-claude-style-handoff' }
 
-/** The row's body copy, read from the dictionary the way the card reads it. */
 const DESCRIPTION = zh.delegatedSkinDescriptionClaudeStyle
 
 const DELEGATED_ENTRY = {
@@ -46,7 +30,6 @@ const DELEGATED_ENTRY = {
   },
 } as unknown as ControllerSkinEntry
 
-/** The zh dictionary with the row's interpolation applied. */
 const t = (key: SkinCenterKey, params?: Record<string, string>): string => {
   const copy = zh[key] ?? key
   return params === undefined ? copy : copy.replace(/{(\w+)\}/g, (match, name: string) => params[name] ?? match)
@@ -102,12 +85,10 @@ describe('the delegated theme markers', () => {
     // Then the first report is the current state, not a wait for a change
     expect(seen).toEqual([{ live: false, canYield: false }])
 
-    // And a later stamp is reported (the observer callback is a microtask)
     document.body.setAttribute(MARKERS.bodyAttr, 'build-9')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(seen[seen.length - 1]).toEqual({ live: true, canYield: false })
 
-    // And nothing arrives after the teardown
     stop()
     document.body.removeAttribute(MARKERS.bodyAttr)
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -135,9 +116,7 @@ describe('the controller with a delegated selection', () => {
     expect(result).toBe('claude-style')
     expect(controller.active).toBe('claude-style')
     expect(document.documentElement.hasAttribute('data-dsh-skin')).toBe(false)
-    // And no stylesheet was ever requested for a directory that has none
     expect(loadStylesheet).not.toHaveBeenCalled()
-    // And the choice is persisted like any other
     expect(persist).toHaveBeenCalledWith('claude-style')
   })
 
@@ -184,7 +163,6 @@ describe('the controller with a delegated selection', () => {
     expect(document.documentElement.hasAttribute('data-dsh-skin')).toBe(false)
     expect(controller.getState().stoodDown).toBe(true)
 
-    // And when the wallpaper stops, the selection repaints as usual
     wallpaper = false
     await controller.refresh()
     expect(controller.active).toBe('claude-style')
@@ -246,7 +224,6 @@ describe('the delegated skin row', () => {
     })
   }
 
-  /** Publish the official plugin-manager face into the module store. */
   async function publishNativeManager(service: unknown, navigation?: unknown): Promise<void> {
     bridgeInstallFaces({
       inject: (deps: string[], cb: (inner: unknown) => void) => {
@@ -264,7 +241,6 @@ describe('the delegated skin row', () => {
     } as never)
   }
 
-  /** The button carrying this label, if rendered. */
   function button(label: string): HTMLButtonElement | null {
     return (Array.from(host.querySelectorAll('button')).find((b) => b.textContent === label) ?? null) as HTMLButtonElement | null
   }
@@ -285,7 +261,6 @@ describe('the delegated skin row', () => {
     await publishNativeManager({ installBundle })
     const onInstalled = vi.fn()
 
-    // And a row for a profile without the plugin
     await render({ onInstalled })
 
     // When Install is pressed
@@ -305,14 +280,12 @@ describe('the delegated skin row', () => {
     const openBundle = vi.fn()
     await publishNativeManager({ installBundle: vi.fn(async () => ({ ok: true, value: {} })) }, { openBundle })
 
-    // And a profile that already has the plugin
     await render({ skin: skin(true) })
 
     // Then the row offers the official page, where enablement lives
     const manage = button(zh.delegatedSkinManage)
     expect(manage).not.toBeNull()
 
-    // And pressing it opens that package's page
     await act(async () => { manage?.click() })
     expect(openBundle).toHaveBeenCalledWith('dsh-claude-style')
   })
@@ -321,7 +294,6 @@ describe('the delegated skin row', () => {
     // Given a host with a manager but no navigation face
     await publishNativeManager({ installBundle: vi.fn(async () => ({ ok: true, value: {} })) })
 
-    // And a profile that already has the plugin
     await render({ skin: skin(true) })
 
     // Then the row has no button that would go nowhere
@@ -333,7 +305,6 @@ describe('the delegated skin row', () => {
     await render({ skin: skin(true), theme: { live: true, canYield: true } })
 
     // Then the body is the Chinese copy the dictionary holds, and the English
-    // string the registry used to carry is nowhere on the row
     expect(host.textContent).toContain(zh.delegatedSkinDescriptionClaudeStyle)
     expect(host.textContent).not.toContain('warm ivory canvas')
   })
@@ -344,7 +315,6 @@ describe('the delegated skin row', () => {
       installBundle: vi.fn(async () => ({ ok: false, error: { message: 'peer range rejected' } })),
     })
 
-    // And a row for a profile without the plugin
     await render()
 
     // When Install is pressed
@@ -366,7 +336,6 @@ describe('the delegated skin row', () => {
     expect(button(zh.tryOn)).toBeNull()
     expect(button(zh.apply)).toBeNull()
 
-    // And when the plugin is live, the selection controls appear
     await render({ skin: skin(true), theme: { live: true, canYield: true } })
     expect(button(zh.tryOn)).not.toBeNull()
     expect(button(zh.apply)).not.toBeNull()
@@ -374,11 +343,9 @@ describe('the delegated skin row', () => {
 
   it('keeps the yielded plugin selectable and says nothing about it', async () => {
     // Given an installed plugin that stood down for the skin this card
-    // selected: its markers are gone, which is the handoff working
     await render({ skin: skin(true), theme: { live: false, canYield: false }, yieldedToSkin: true })
 
     // Then the row shows the look, not a story about the row, and never tells
-    // the reader to enable a plugin that is running
     expect(host.textContent).toContain(DESCRIPTION)
     expect(host.textContent).not.toContain(zh.delegatedSkinNotRunning)
   })
@@ -388,7 +355,6 @@ describe('the delegated skin row', () => {
     await render({ skin: skin(true), theme: { live: false, canYield: false }, yieldedToSkin: true })
 
     // Then the selection controls are there: switching back is the action that
-    // hands the page to the plugin again
     expect(button(zh.tryOn)).not.toBeNull()
     expect(button(zh.apply)).not.toBeNull()
   })

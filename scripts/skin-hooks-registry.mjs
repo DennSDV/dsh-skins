@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Generate the reviewed hooks hash registry used to recover legacy Workshop
- * skin installs that predate dsh-market.provenance.json.
- *
- * Usage:
- *   node scripts/skin-hooks-registry.mjs
- *   node scripts/skin-hooks-registry.mjs --check
- */
 
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -73,7 +65,7 @@ function render(rows) {
 const expected = render(registryRows())
 if (CHECK) {
   let actual = ''
-  try { actual = readFileSync(DEST, 'utf8') } catch { /* missing is drift */ }
+  try { actual = readFileSync(DEST, 'utf8') } catch {   }
   if (actual !== expected) {
     console.error('skin-hooks-registry: generated registry is stale; run node scripts/skin-hooks-registry.mjs')
     process.exit(1)

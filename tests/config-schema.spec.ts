@@ -1,13 +1,3 @@
-/**
- * Host-half configuration contract. Under 0.1.7 the plugin's own `Config`
- * schema IS what the Host settings surface serves: it derives one settings
- * page per profile entry from it and accepts a write only for the paths it
- * declares volatile. These tests pin what the browser half depends on — the
- * fields and defaults the removed per-namespace registration declared, the
- * volatility of every field the card or the settings page writes, and the
- * live references the runtime reads an edit through. The wallpaper section
- * retired with the built-in Wallpaper Engine bridge (issue #39).
- */
 import { describe, expect, it } from 'vitest'
 import {
   Config,
@@ -19,21 +9,14 @@ import {
 import { SKIN_BACKGROUND_DEFAULTS, type SkinBackgroundConfig } from '../src/core/background.ts'
 import { CUSTOM_THEME_DEFAULTS, CUSTOM_THEME_VERSION } from '../src/core/custom-theme.ts'
 
-/** The write hook the Loader uses to commit a new value into a live reference. */
 const VOLATILE_WRITE = Symbol.for('cosmokit.volatile.write')
 
-/** Commit a value into a live config reference, exactly as the Loader's volatile update does. */
 function commit(reference: unknown, value: unknown): void {
   const write = (reference as Record<symbol, ((next: unknown) => void) | undefined>)[VOLATILE_WRITE]
   if (write === undefined) throw new Error('the config field is not a live reference')
   write(value)
 }
 
-/**
- * Unwrap one resolved config layer: schema-declared volatile fields arrive as
- * references (see `readField` in src/index.ts), so a test reads them the same
- * way the plugin does.
- */
 function plain<T>(value: T): T {
   if (value === null || value === undefined) return value
   if (Array.isArray(value)) return value.map(entry => plain(entry)) as T
@@ -45,7 +28,6 @@ function plain<T>(value: T): T {
   return value
 }
 
-/** The live schema node behind one path, or undefined. */
 function node(path: string[]): { meta?: { volatile?: boolean }; dict?: Record<string, unknown> } | undefined {
   let current: unknown = Config
   for (const key of path) {
@@ -56,10 +38,6 @@ function node(path: string[]): { meta?: { volatile?: boolean }; dict?: Record<st
   return current as { meta?: { volatile?: boolean } }
 }
 
-/**
- * Whether the Host accepts a write at one path: the node itself, or the
- * nearest declared ancestor, is volatile (the Host's own `isVolatilePath`).
- */
 function writablePath(path: string[]): boolean {
   let current = node([]) as { meta?: { volatile?: boolean }; dict?: Record<string, unknown> } | undefined
   for (const key of path) {
@@ -73,11 +51,8 @@ function writablePath(path: string[]): boolean {
 describe('skin-center host config', () => {
   it('user gets the three preference sections the browser half edits', () => {
     // Given the plugin's own configuration schema, which the Host serves as
-    // this profile entry's settings page
     // When the entry's sections are read
     // Then they are the two preference families the card owns: the wallpaper
-    // family left with the built-in Wallpaper Engine bridge (issue #39), which
-    // is now `dsh-plugin-wallpaper-engine`'s own configuration
     expect(Object.keys(Config.dict ?? {})).toEqual([
       SKIN_BACKGROUND_NAMESPACE,
       SKIN_CUSTOM_THEME_NAMESPACE,
@@ -95,14 +70,12 @@ describe('skin-center host config', () => {
 
   it('user keeps a retired wallpaper section in their profile without an error', () => {
     // Given a profile written before the bridge moved out, carrying the
-    // `skin-wallpaper` section this package no longer declares (issue #39)
     const stale = { 'skin-wallpaper': { selection: '1218076433', dim: 40 } }
 
     // When the Host resolves the entry
     const resolved = plain(Config(stale as never)) as Record<string, unknown>
 
     // Then resolution succeeds and the current sections are unaffected, so an
-    // upgrade never breaks an existing profile over a retired section
     expect(resolved[SKIN_BACKGROUND_NAMESPACE]).toEqual(SKIN_BACKGROUND_DEFAULTS)
     expect(resolved[SKIN_CUSTOM_THEME_NAMESPACE]).toBeDefined()
   })
@@ -137,7 +110,6 @@ describe('skin-center host config', () => {
     // Given the schema the Host projects the entry's form from
     // When each section's declared fields are inspected
     // Then every one of them is volatile, which is what puts it on the
-    // generated settings page and lets its path accept a write
     for (const section of [SKIN_BACKGROUND_NAMESPACE, SKIN_CUSTOM_THEME_NAMESPACE]) {
       const fields = Object.keys(node([section])!.dict ?? {})
       expect(fields.length).toBeGreaterThan(0)
@@ -148,7 +120,6 @@ describe('skin-center host config', () => {
 
   it('user gets the card-writable paths volatile, with no volatile field inside another', () => {
     // Given the paths the browser half writes: whole light/dark profiles,
-    // single wallpaper fields, and the background fields the settings page edits
     const writable = [
       [SKIN_CUSTOM_THEME_NAMESPACE, 'applied'],
       [SKIN_CUSTOM_THEME_NAMESPACE, 'light'],
@@ -159,8 +130,6 @@ describe('skin-center host config', () => {
 
     // When each path is looked up in the schema
     // Then every one of them accepts a write, and schemastery refuses to
-    // resolve a volatile field inside a volatile one, so the profiles are
-    // volatile as whole objects while their own fields stay plain
     expect(writable.filter(path => node(path) === undefined)).toEqual([])
     expect(writable.filter(path => !writablePath(path))).toEqual([])
     expect(['light', 'dark'].flatMap(profile => Object.keys(node([SKIN_CUSTOM_THEME_NAMESPACE, profile])!.dict ?? {})
@@ -183,7 +152,6 @@ describe('skin-center host config', () => {
     expect(held.get()).toBe(SKIN_BACKGROUND_DEFAULTS.backgroundOpacity)
 
     // When the Host commits a settings write into that same reference (the
-    // Loader's live update for a volatile field, not a row remount)
     commit(held, Config({ 'skin-background': { backgroundOpacity: 55 } })['skin-background'].backgroundOpacity.get())
 
     // Then the activation's own reference reports the new value

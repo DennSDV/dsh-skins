@@ -1,41 +1,3 @@
-/**
- * Skin CSS safety pipeline (issue #506, contract section "校验纪律").
- *
- * Every skin stylesheet passes through this transform before it is served or
- * injected — built-in or community, skin.css or patches.css. It is the
- * technical enforcement of the coupling boundary:
- *
- *  - SCOPING: every selector is force-scoped under
- *    `html[data-dsh-skin="<id>"]`. Root-ish heads are rewritten, not nested:
- *    `:root` / `html` merge into the scope; `body` and bare official
- *    `[data-ds-*]` heads (the official dark-theme attribute lives on BODY)
- *    become descendants of the scope; everything else becomes a descendant.
- *  - ROOT THEME TOKENS: per-theme `--dsw-alias-*` and
- *    `--dsw-specific-*` declarations from bare `:root` / `html` are reset
- *    on the scope and cloned to body. Root-level shell variables therefore
- *    cannot capture a light token while its dark variant belongs on body (#646).
- *  - WHITELIST (fail-closed): no `@import`, no remote or protocol-relative
- *    URLs, no absolute paths escaping the skin directory; only relative
- *    in-directory assets (and `data:`, which warns — prefer assets/ files).
- *  - WARNINGS: reliance on CSS-Modules hash class names (`[class*=...]`)
- *    warns; generic @keyframes names warn.
- *
- * Two-pass design (do NOT collapse): selector scoping is a text-level
- * surgery guided by lightningcss rule locations, and lightningcss itself is
- * only used to PARSE/validate (read-only visitors). Returning mutated rules
- * from a lightningcss 1.32/1.33 style visitor crashes declaration
- * deserialization on any var() declaration ("failed to deserialize; expected
- * an object-like struct named Specifier") — an upstream serialization defect
- * the text-level pass sidesteps entirely. A side benefit: the output keeps
- * the author's formatting and values byte-for-byte outside selector heads.
- *
- * NOTE: this module runs in the CSS safety worker process, never in the
- * DSH host process (issue #98): lightningcss is a native dependency, and a
- * host that imports it maps the addon into its own process, which blocks
- * package installs on Windows. The host half reaches this algorithm through
- * the ./css-safety bundle; the browser bundle never carries it.
- * @module @linxin666/dsh-client-ui-skin-center/css-safety/transform
- */
 
 import { transform } from 'lightningcss'
 
@@ -47,13 +9,10 @@ export { SkinCssSafetyError }
 export type { SkinCssTransformOptions, SkinCssTransformResult }
 
 interface RuleSpan {
-  /** Byte/char offset of the selector start in the source. */
   start: number
-  /** Char offset just past the opening '{'. */
   openBrace: number
 }
 
-/** Convert a lightningcss Location2 (0-based line, 1-based column) to a char offset. */
 function locToOffset(source: string, line: number, column: number): number {
   let offset = 0
   let currentLine = 0
@@ -66,11 +25,6 @@ function locToOffset(source: string, line: number, column: number): number {
   return offset + column - 1
 }
 
-/**
- * Find the opening '{' of a rule whose selector starts at `start`,
- * tracking parens/brackets/strings so :is(...), [title="{"] etc. cannot
- * fake an early brace.
- */
 function findOpenBrace(source: string, start: number): number {
   let parens = 0
   let brackets = 0
@@ -88,12 +42,11 @@ function findOpenBrace(source: string, start: number): number {
     else if (ch === '[') brackets += 1
     else if (ch === ']') brackets -= 1
     else if (ch === '{' && parens === 0 && brackets === 0) return i
-    else if (ch === ';' && parens === 0 && brackets === 0) return -1 // at-rule, not a style rule
+    else if (ch === ';' && parens === 0 && brackets === 0) return -1
   }
   return -1
 }
 
-/** Split a selector list on top-level commas (paren/bracket/string aware). */
 function splitSelectors(selectorText: string): string[] {
   const parts: string[] = []
   let parens = 0
@@ -126,44 +79,31 @@ function splitSelectors(selectorText: string): string[] {
 
 const HEAD_DATA_DS = /^\[data-ds-[a-z0-9-]+/
 
-/**
- * Scope one selector under html[data-dsh-skin="<id>"]. Text-level and
- * conservative: only the well-defined root-ish heads get rewritten; any
- * other selector simply becomes a descendant of the scope.
- */
 export function scopeSelectorText(selector: string, skinId: string): string {
   const scope = `html[data-dsh-skin="${skinId}"]`
   const trimmed = selector.trim()
   const leading = selector.slice(0, selector.length - selector.trimStart().length)
   const trailing = selector.slice(leading.length + trimmed.length)
 
-  // :root merges into the scope itself.
   if (trimmed === ':root' || trimmed.startsWith(':root ') || trimmed.startsWith(':root,')) {
     return leading + scope + trimmed.slice(':root'.length) + trailing
   }
-  // html[data-ds-dark-theme] ... -> the official attribute lives on BODY.
   if (/^html\[data-ds-/.test(trimmed)) {
     const rest = trimmed.slice('html'.length)
     return `${leading}${scope} body${rest}${trailing}`
   }
-  // bare html head merges into the scope.
   if (trimmed === 'html' || trimmed.startsWith('html ')) {
     return leading + scope + trimmed.slice('html'.length) + trailing
   }
-  // body heads (incl. body[data-ds-dark-theme]) become scoped descendants.
   if (trimmed === 'body' || trimmed.startsWith('body ') || trimmed.startsWith('body[') || trimmed.startsWith('body:')) {
     return `${leading}${scope} ${trimmed}${trailing}`
   }
-  // bare official [data-ds-*] heads anchor on body under the scope
-  // (the official dark-theme attribute is set on document.body).
   if (HEAD_DATA_DS.test(trimmed)) {
     return `${leading}${scope} body${trimmed}${trailing}`
   }
-  // Default: descendant of the scope.
   return `${leading}${scope} ${trimmed}${trailing}`
 }
 
-/** Scope every selector in one selector-list text, preserving separators. */
 export function scopeSelectorList(selectorText: string, skinId: string): string {
   return splitSelectors(selectorText)
     .map((sel) => scopeSelectorText(sel, skinId))
@@ -177,7 +117,6 @@ interface RootBodyToken {
   important: boolean
 }
 
-/** A bare root selector owns custom properties evaluated on html itself. */
 function hasBareRootSelector(selectorText: string): boolean {
   return splitSelectors(selectorText).some((selector) => {
     const trimmed = selector.trim()
@@ -189,7 +128,6 @@ function withoutCssComments(value: string): string {
   return value.replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
-/** Per-theme root declarations that must instead take effect from body. */
 function rootBodyTokens(block: string): RootBodyToken[] {
   const tokens = new Map<string, boolean>()
   const declarations = withoutCssComments(block)
@@ -202,7 +140,6 @@ function rootBodyTokens(block: string): RootBodyToken[] {
   return [...tokens].map(([name, important]) => ({ name, important }))
 }
 
-/** Normalize cloned root tokens so dark body declarations can override them. */
 function bodyCloneProperty(line: string): string | null {
   const custom = line.match(/^(--[\w-]+)\s*:/)
   if (custom !== null) {
@@ -214,7 +151,6 @@ function bodyCloneProperty(line: string): string | null {
   return /^background-(color|image)\s*:/.test(line) ? line : null
 }
 
-/** Check one url() target against the whitelist. */
 function checkUrl(raw: string, context: string, violations: string[], warnings: string[]): void {
   const url = raw.trim().replace(/^["']|["']$/g, '')
   if (/^https?:\/\//i.test(url)) {
@@ -235,12 +171,6 @@ const GENERIC_KEYFRAMES = new Set([
   'slide', 'slidein', 'slide-in', 'bounce', 'glow', 'blink', 'shake', 'float',
 ])
 
-/**
- * Transform a skin stylesheet: force-scope every selector under
- * html[data-dsh-skin="<id>"] and enforce the whitelist. Throws
- * SkinCssSafetyError on any violation (fail-closed); lightningcss parse
- * errors propagate as-is (malformed CSS is also a hard failure).
- */
 export function transformSkinCss(css: string, options: SkinCssTransformOptions): SkinCssTransformResult {
   const { skinId } = options
   const filename = options.filename ?? 'skin.css'
@@ -249,10 +179,6 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
   const spans: RuleSpan[] = []
   const defined: Set<string> = new Set()
 
-  // Single lightningcss pass with READ-ONLY visitors: collect rule spans for
-  // the text surgery, run the whitelist checks, warn on hash-class reliance
-  // and generic keyframes. Nothing is returned to the serializer (see the
-  // module header for the upstream crash this avoids).
   transform({
     filename,
     code: Buffer.from(css),
@@ -305,10 +231,6 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
     )
   }
 
-  // Text-level selector surgery, first span to last, building the output
-  // incrementally so original offsets stay valid. Nested rules (inside
-  // @media etc.) carry their own absolute locations and are rewritten
-  // independently.
   const sorted = [...spans].sort((a, b) => a.start - b.start)
   const scope = `html[data-dsh-skin="${skinId}"]`
   let out = ''
@@ -320,18 +242,12 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
     const scoped = scopeSelectorList(selectorText, skinId)
     const block = close === -1 ? css.slice(span.openBrace) : css.slice(span.openBrace, close + 1)
     out += scoped + block
-    // Official shell theme variables are consumed by root-level CSS (notably
-    // Shiki), while skins place dark variants on body. Leave those root values
-    // invalid so the body clone below remains the effective skin token scope.
     if (close !== -1 && hasBareRootSelector(selectorText)) {
       const tokens = rootBodyTokens(block)
       if (tokens.length > 0) {
         out += `\n${scope} {\n  ${tokens.map(({ name, important }) => `${name}: initial${important ? ' !important' : ''};`).join('\n  ')}\n}\n`
       }
     }
-    // The reset above restores stock root semantics. Clone root custom
-    // properties and background declarations to body, where normal descendants
-    // and body[data-ds-dark-theme] variants resolve their active skin token.
     if (hasBareRootSelector(selectorText) && close !== -1) {
       const body = css.slice(span.openBrace + 1, close)
       const props = withoutCssComments(body)
@@ -345,20 +261,7 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
     cursor = close === -1 ? span.openBrace : close + 1
   }
   out += css.slice(cursor)
-  // The official shell paints an opaque background on #root (white in the
-  // light theme, the dark base color in the dark theme). Everything a skin
-  // paints below it — body backgrounds, negative-z layers, background-media
-  // stages — would be invisible, so the app root must go transparent for
-  // the skin's own background stack to show through. Skins that only remap
-  // tokens are unaffected: the shell surfaces keep their colors, and the
-  // body clone above keeps the same base color behind transparent areas.
   out += `\n${scope} [id="root"] { background: transparent; }\n`
-  // The official shell declares --shiki-background: var(--dsw-alias-markdown-code-block)
-  // on :root, but skins (and the official dark theme) place the dark code-block
-  // alias on body — the root-level declaration therefore captures the light
-  // alias, and Shiki highlights paint a fixed light background in dark mode.
-  // Re-bind the variable on body, where the active-theme alias resolves, so
-  // the highlight layer follows the skin in both themes (issue #826).
   out += `\n${scope} body { --shiki-background: var(--dsw-alias-markdown-code-block); }\n`
   if (options.deriveFallbacks === true) {
     const fallbacks = [...deriveFallbackTokens(defined), ...derivePrimaryActionFallbacks(defined)]
@@ -369,11 +272,6 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
   return { code: out, warnings }
 }
 
-/**
- * Find the matching closing brace for the block opening at openBrace.
- * Conservative: counts braces, skips strings and comments; returns -1 when
- * the block never closes (callers then keep the remainder as-is).
- */
 function findCloseBrace(css: string, openBrace: number): number {
   let depth = 0
   let i = openBrace

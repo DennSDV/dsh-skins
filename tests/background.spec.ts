@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * BackgroundController regression tests: the occlusion veil and the
- * per-state backdrop blur (empty vs. with-content conversation). Since
- * issue #996 the controller owns no settings scope — tests drive it with an
- * initial config plus a recording persist callback, the transport shape the
- * client wiring uses.
- */
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SkinBackgroundConfig } from '../src/core/background.ts'
 import {
@@ -16,7 +9,6 @@ import {
   INPUT_CARD_BLUR_VAR,
 } from '../src/client/background.ts'
 
-/** A recording persist callback plus the controller built over it. */
 function rig(initial: SkinBackgroundConfig | null = null): {
   controller: BackgroundController
   writes: SkinBackgroundConfig[]
@@ -26,18 +18,15 @@ function rig(initial: SkinBackgroundConfig | null = null): {
   return { controller, writes }
 }
 
-/** Find the injected fixed backdrop-filter element, if present. */
 function blurElement(): HTMLElement | null {
   const element = document.body.querySelector<HTMLElement>('div[aria-hidden="true"]')
   return element?.style.position === 'fixed' ? element : null
 }
 
-/** Flush the MutationObserver's coalesced rAF recheck. */
 async function flush(): Promise<void> {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 }
 
-/** Wrap one conversation message row inside the conversation pane. */
 function addConversationRow(): void {
   const pane = document.createElement('div')
   pane.setAttribute('data-pane', 'conversation')
@@ -67,7 +56,6 @@ describe('BackgroundController', () => {
   it('defaults: no blur element and the occlusion var is still set', () => {
     const { controller } = rig()
     expect(blurElement()).toBeNull()
-    // Occlusion is unchanged: the veil variable is written on a default-0 config.
     expect(document.body.style.getPropertyValue(SCRIM_VAR)).toBe('0')
     controller.dispose()
   })
@@ -78,8 +66,6 @@ describe('BackgroundController', () => {
     const element = blurElement()
     expect(element).not.toBeNull()
     expect(element!.style.backdropFilter).toContain('blur(6px)')
-    // The Safari vendor prefix is set via setProperty; jsdom drops it, so
-    // only the standard property is observable here.
     expect(element!.style.pointerEvents).toBe('none')
     expect(writes).toHaveLength(1)
     expect(writes[0].backgroundBlurEmpty).toBe(6)
@@ -88,13 +74,10 @@ describe('BackgroundController', () => {
 
   it('switches blur strength between empty and content states', async () => {
     const { controller } = rig({ backgroundBlurEmpty: 2, backgroundBlurContent: 10 })
-    // Empty conversation -> empty blur.
     expect(blurElement()!.style.backdropFilter).toContain('blur(2px)')
-    // A hash-prefixed message row flips the state to with-content.
     addConversationRow()
     await flush()
     expect(blurElement()!.style.backdropFilter).toContain('blur(10px)')
-    // Removing the row flips back to the empty state.
     removeConversationRow()
     await flush()
     expect(blurElement()!.style.backdropFilter).toContain('blur(2px)')
@@ -115,7 +98,6 @@ describe('BackgroundController', () => {
     expect(blurElement()).not.toBeNull()
     controller.setBlurEmpty(0)
     expect(blurElement()).toBeNull()
-    // A later DOM change after dispose does nothing.
     controller.dispose()
     addConversationRow()
     expect(blurElement()).toBeNull()
@@ -135,7 +117,6 @@ describe('BackgroundController', () => {
     expect(controller.blurEmpty()).toBe(0)
     expect(controller.blurContent()).toBe(0)
     expect(blurElement()).toBeNull()
-    // Occlusion still reads its own field.
     expect(document.body.style.getPropertyValue(SCRIM_VAR)).toBe('0.42')
     controller.dispose()
   })
@@ -143,9 +124,7 @@ describe('BackgroundController', () => {
   it('disabled config (enabled=false) applies no scrim var and no blur element even with nonzero values', () => {
     const { controller } = rig({ enabled: false, backgroundOpacity: 60, backgroundBlurEmpty: 8 })
     expect(controller.enabled()).toBe(false)
-    // Occlusion is gated: the veil variable is removed, not written.
     expect(document.body.style.getPropertyValue(SCRIM_VAR)).toBe('')
-    // Blur is gated: no blur element is created despite a nonzero blur value.
     expect(blurElement()).toBeNull()
     controller.dispose()
   })
@@ -159,7 +138,6 @@ describe('BackgroundController', () => {
     controller.setBlurEmpty(10)
 
     // Then the skin side's blur layer stays off: that plugin paints its own
-    // glass over its own backdrop
     expect(blurElement()).toBeNull()
 
     // When the wallpaper stops
@@ -230,17 +208,14 @@ describe('BackgroundController', () => {
   it('init() replaces every value without persisting (issue #996 backfill)', () => {
     const { controller, writes } = rig({ backgroundOpacity: 10 })
     expect(controller.opacity()).toBe(10)
-    // The boot refetch delivers the authoritative v2 state.
     controller.init({ backgroundOpacity: 100, backgroundBlurEmpty: 4, backgroundBlurContent: 5 })
     expect(controller.opacity()).toBe(100)
     expect(controller.blurEmpty()).toBe(4)
     expect(controller.blurContent()).toBe(5)
-    // Untouched fields fall back to defaults, matching the stored merge.
     expect(controller.inputCardBlur()).toBe(10)
     expect(controller.bubbleOpacity()).toBe(50)
     expect(controller.bubbleBlur()).toBe(10)
     expect(document.body.style.getPropertyValue(SCRIM_VAR)).toBe('1')
-    // init never writes back: the source already owns the stored copy.
     expect(writes).toHaveLength(0)
     controller.dispose()
   })

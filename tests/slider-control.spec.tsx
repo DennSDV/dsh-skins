@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * SliderControl behavior guards (issue #725): the visible value must follow
- * the thumb without snapping back mid-drag, the live label updates once per
- * frame, and the external store receives exactly one committed value per
- * completed interaction (pointer release or keyboard) — never on pointer
- * cancel.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -37,7 +30,6 @@ const fire = (input: HTMLInputElement, type: string): void => {
   input.dispatchEvent(new Event(type, { bubbles: true }))
 }
 
-/** Let the throttled live reporter flush its animation frame. */
 const flushRaf = (): Promise<void> =>
   new Promise((resolve) => {
     if (typeof requestAnimationFrame === 'function') {
@@ -100,7 +92,6 @@ describe('SliderControl', () => {
     act(() => {
       root.render(<SliderControl value={80} onChange={onChange} ariaLabel="dim" />)
     })
-    // Mid-drag: the external value must not overwrite the DOM value.
     expect(input.value).toBe('70')
     act(() => { fire(input, 'change') })
     expect(onChange).toHaveBeenCalledWith(70)
@@ -160,16 +151,12 @@ describe('SliderControl', () => {
       input.value = '62'
       fire(input, 'input')
     })
-    // Pointer leaving mid-drag must neither abort the interaction nor
-    // commit prematurely: the drag stays active and the external value is
-    // still not allowed to overwrite the DOM value.
     act(() => { fire(input, 'pointerleave') })
     expect(onChange).not.toHaveBeenCalled()
     act(() => {
       root.render(<Harness value={80} />)
     })
     expect(input.value).toBe('62')
-    // The release commits the dragged value exactly once.
     act(() => { fire(input, 'change') })
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith(62)
@@ -247,8 +234,6 @@ describe('SliderControl', () => {
     })
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith(30)
-    // Real browsers also emit the native change event after Enter; the
-    // de-duplication must keep this a single commit.
     act(() => { fire(input, 'change') })
     expect(onChange).toHaveBeenCalledTimes(1)
   })

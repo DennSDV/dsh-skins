@@ -1,20 +1,10 @@
 // @vitest-environment jsdom
 
-/**
- * Semantic adapter re-anchoring (issue #1732).
- *
- * The adapter's first pass stamps whole trees, but a rule can key on an
- * ANCESTOR of the node that arrives: the plugin sidebar row is recognised by
- * the glyph inside it, and the shell mounts the row before the registering
- * plugin paints that glyph. This spec pins both late-arrival orders, so a row
- * is never left unanchored until something forces a full pass.
- */
 
 import { describe, expect, it } from 'vitest'
 
 import { createSemanticAdapter, SEMANTIC_RULES_V1 } from '../src/client/runtime/semantic-adapter.ts'
 
-/** One observer callback turn. */
 const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
 
 describe('semantic adapter late anchors (issue #1732)', () => {
@@ -72,15 +62,12 @@ describe('semantic adapter late anchors (issue #1732)', () => {
     await settle()
 
     // Then the ordinary descendant rule still lands (the ancestor walk does
-    // not replace applyToTree, it complements it)
     expect(view.getAttribute('data-dsh-plugin')).toBe('ssh')
     adapter.stop()
   })
 
   it('anchors a row whose glyph sits deep inside a wrapper chain', async () => {
     // Given a panel row whose glyph is wrapped by several layout divs
-    // (the shell's own row is three hops deep; deeper markup must not become a
-    // cliff, which is exactly the defect this walk exists to fix)
     const wrappers = 12
     document.body.innerHTML = '<nav class="shell_panelList_hash">'
       + '<button class="shell_panelRow_hash"><span class="shell_panelGlyph_hash"></span></button></nav>'
@@ -126,26 +113,11 @@ describe('semantic adapter late anchors (issue #1732)', () => {
 })
 
 describe('semantic adapter match batching (issue #1870)', () => {
-  /**
-   * A session switch mounts a whole message column in one delivery. The rows
-   * land in the SAME deep wrapper chain, so every record of that delivery
-   * shares the same ~21 ancestors. The pre-fix implementation walked those
-   * ancestors once per added node with the whole rule table, and then walked
-   * them again for every attribute record its own stamping generated.
-   *
-   * LEGACY_STORM_MATCHES is that implementation measured on this fixture:
-   * 242,880 matches() calls, deterministic across runs. The batching
-   * implementation measures 15,600, of which 5,760 are the per-root rule
-   * application the adapter has always done and the remainder is jsdom's own
-   * selector engine answering the per-rule querySelectorAll.
-   */
   const STORM_ROWS = 240
   const STORM_DEPTH = 18
   const LEGACY_STORM_MATCHES = 242_880
-  /** Cells a filled panel row mounts into itself, in the same delivery. */
   const NESTED_CELLS = 20
 
-  /** Counts Element.matches() for the duration of one body of work. */
   const countMatches = async (work: () => Promise<void>): Promise<number> => {
     const original = Element.prototype.matches
     let calls = 0
@@ -161,7 +133,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     return calls
   }
 
-  /** A shell conversation column wrapped to the depth real markup reaches. */
   const stormColumn = (): Element => {
     document.body.innerHTML = '<div data-slot="root"><div data-slot="conversation"></div></div>'
     let host = document.querySelector('[data-slot="conversation"]')!
@@ -173,7 +144,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     return host
   }
 
-  /** Mount a session switch's rows in ONE observer delivery. */
   const mountSessionRows = (column: Element): Element[] => {
     const rows: Element[] = []
     const fragment = document.createDocumentFragment()
@@ -206,8 +176,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     })
 
     // Then the batch costs an order of magnitude less than the per-node walk
-    // did, and the encoded bound is itself an order of magnitude under the
-    // legacy measurement the pre-fix implementation produced
     expect(calls, 'the storm bound the pre-fix implementation violates by 10x')
       .toBeLessThanOrEqual(LEGACY_STORM_MATCHES / 10)
     expect(calls, 'a tight bound: per-root work plus headroom, nothing per node')
@@ -229,8 +197,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     await settle()
 
     // Then every row carries the part its rule promises, the column outlets
-    // carry their surfaces, and nothing else is stamped: the exact 242 stamped
-    // attributes the pre-fix implementation produced on this fixture
     const stamped: string[] = []
     const collect = (el: Element): void => {
       for (const name of ['data-dsh-surface', 'data-dsh-part', 'data-dsh-plugin'] as const) {
@@ -262,7 +228,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     row.appendChild(glyph)
 
     // When the row lands and is then filled, all inside one delivery: the
-    // cells are added roots contained in another added root of the same batch
     const calls = await countMatches(async () => {
       list.appendChild(row)
       for (let cellIndex = 0; cellIndex < NESTED_CELLS; cellIndex += 1) {
@@ -280,7 +245,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     })
 
     // Then the row is anchored and no nested root was scanned a second time
-    // (the pre-fix implementation measured 1,978 calls on this fixture)
     expect(row.getAttribute('data-dsh-part')).toBe('sidebar-entry')
     expect(calls).toBeLessThanOrEqual(200)
     adapter.stop()
@@ -288,7 +252,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
 
   it('a stamping echo costs zero rule evaluations', async () => {
     // Given a rule table that must stay blind to the adapter's own output,
-    // because the observer's attribute filter also reports what it stamps
     const written = new Set(SEMANTIC_RULES_V1.flatMap((rule) => rule.attrs.map(([name]) => name)))
     expect([...written].sort()).toEqual(['data-dsh-part', 'data-dsh-plugin', 'data-dsh-surface'])
     for (const rule of SEMANTIC_RULES_V1) {
@@ -312,8 +275,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     })
     expect(host.querySelector('div')!.getAttribute('data-dsh-part')).toBe('turn-tail')
 
-    // And an identical mount that no rule matches, so it stamps nothing and
-    // therefore produces no attribute record of its own
     const unstamped = await countMatches(async () => {
       const plain = document.createElement('div')
       plain.setAttribute('data-unknown-anchor', '')
@@ -322,7 +283,6 @@ describe('semantic adapter match batching (issue #1870)', () => {
     })
 
     // Then the attribute record the stamp generated costs zero matches(): the
-    // stamped mount costs exactly what the silent one costs
     expect(stamped).toBe(unstamped)
     expect(stamped, 'and neither mount is expensive in the first place')
       .toBeLessThanOrEqual(60)

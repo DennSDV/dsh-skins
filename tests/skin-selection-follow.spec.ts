@@ -1,23 +1,5 @@
 // @vitest-environment jsdom
 
-/**
- * The applied-skin convergence surface (issue #1740).
- *
- * Applying a skin and saving that choice are one action in the GUI, but the
- * selection is persisted for the NEXT page load, while the v2 runtime applies
- * in place. A page that keeps running must therefore converge on writes it did
- * not make: the workshop announcement, and the selection read back from the
- * activation endpoint. This spec pins both paths, the catalog re-read a
- * just-installed skin needs, and the teardown that keeps each path inside the
- * activation that owns it.
- *
- * Every one of those paths is a READER (issue #54). It mirrors a choice another
- * client already persisted, so it must apply that choice without writing it
- * back: a reader that writes turns this page's view into the newest write, and
- * two clients sharing one DSH home then overwrite each other's newer selection
- * in boot order. The write fence is pinned here at both the page level (no POST
- * leaves a converging page) and the store level (`adopt` vs `switchTo`).
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -37,7 +19,6 @@ const catalogSkin = (id: string): CatalogSkin => ({
   manifest: { id, name: id, nameEn: id, contributes: { stylesheet: 'skin.css' } },
 } as CatalogSkin)
 
-/** One activation-endpoint answer, shaped like the host route. */
 function activeAnswer(active: () => string | null): typeof fetch {
   return (async () => new Response(JSON.stringify({ ok: true, active: active() }), {
     status: 200,
@@ -45,21 +26,13 @@ function activeAnswer(active: () => string | null): typeof fetch {
   })) as unknown as typeof fetch
 }
 
-/**
- * A runtime store stand-in: the converge paths only read the document, the
- * window and the fetch seat off the store and drive its controller, so this
- * fake records the switches it was asked for instead of loading stylesheets.
- */
 function fakeStore(options: {
   catalog?: CatalogSkin[]
   fetchImpl?: typeof fetch
-  /** Whether a switch is in flight (the follower must not converge into it). */
   switching?: () => boolean
 } = {}): {
   store: SkinRuntimeStore
-  /** Selections the page COMMITTED (a user choice, written back). */
   switched: string[]
-  /** Selections the page ADOPTED (a choice made elsewhere, never written). */
   adopted: string[]
   catalogRefreshes: () => number
 } {
@@ -125,7 +98,6 @@ describe('applied-skin convergence (issue #1740)', () => {
     await vi.waitFor(() => { expect(catalogRefreshes()).toBe(1) })
 
     // Then the page re-reads the catalog and, with no entry to switch to,
-    // leaves the previous activation alone rather than clearing it
     expect(adopted).toEqual([])
     stop()
   })
@@ -183,10 +155,8 @@ describe('applied-skin convergence (issue #1740)', () => {
     await vi.advanceTimersByTimeAsync(2_500)
 
     // Then the follower leaves the in-flight activation alone instead of
-    // opening a newer switch that would cancel it as stale
     expect(adopted).toEqual([])
 
-    // And once the switch settles, the same poll converges on the selection
     switching = false
     await vi.advanceTimersByTimeAsync(2_500)
     expect(adopted).toEqual(['blue-fantasy'])
@@ -232,8 +202,6 @@ describe('applied-skin convergence (issue #1740)', () => {
     window.dispatchEvent(new CustomEvent('dsh-skin-applied', { detail: { id: 'whale-song' } }))
 
     // Then the runtime activates it: the switch starts by requesting that
-    // skin's stylesheet, which the pre-fix runtime never did because its own
-    // catalog load had already unsubscribed the listener
     await vi.waitFor(() => {
       expect(document.head.querySelector('link[href*="whale-song/stylesheet"]')?.getAttribute('href')).toBe(`${API}/skins/whale-song/stylesheet`)
     })
@@ -244,8 +212,6 @@ describe('applied-skin convergence (issue #1740)', () => {
 describe('a converging page never writes the selection back (issue #54)', () => {
   it('boot recovery applies the persisted selection without POSTing it', async () => {
     // Given a page whose persisted selection is black-gold-vip while its
-    // html[data-dsh-skin] stamp still carries the older claude (the desktop
-    // client boots from that stamp and never re-reads /active)
     const writes: string[] = []
     let stored: string | null = 'black-gold-vip'
     document.documentElement.setAttribute('data-dsh-skin', 'claude')
@@ -275,7 +241,6 @@ describe('a converging page never writes the selection back (issue #54)', () => 
     await vi.waitFor(() => { expect(store.controller.isSwitching()).toBe(false) })
 
     // Then the older stamp is applied as-is, and the newer persisted choice is
-    // left exactly where the other client put it
     expect(writes).toEqual([])
     expect(stored).toBe('black-gold-vip')
     expect(document.documentElement.getAttribute('data-dsh-skin')).toBe('claude')
@@ -298,7 +263,6 @@ describe('a converging page never writes the selection back (issue #54)', () => 
     await vi.advanceTimersByTimeAsync(2500)
 
     // Then this page adopts it through the non-writing seat; the committing
-    // seat is never used for a choice this page did not make
     expect(adopted).toEqual(['harbor'])
     expect(switched).toEqual([])
     stop()

@@ -2,30 +2,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-/**
- * Where the orca-link settings dialog lands inside the viewport.
- *
- * orca-link is the only skin in the catalog that overrides where the settings
- * dialog sits: its patches dock a fixed-size panel into the lower-left corner,
- * clear of the sidebar rail. A corner dock carries no relationship to the
- * viewport it lands in, so on a 4K display the dialog stayed 760x680 in the
- * corner of a 3840x2160 screen and read as dislocated
- * (zhu1090093659/dsh-web#1792). The dock is kept for exactly as long as a
- * centred dialog would still land on the rail.
- *
- * jsdom boxes every element at 0x0, so nothing here is measured -- the box the
- * reporter sees is computed. The cascade the browser would apply is resolved
- * out of the authored stylesheet (media queries, specificity, source order and
- * the padding shorthand included), the panel's own width and height are
- * evaluated as CSS lengths, and the overlay's flex alignment places the panel.
- * The assertions read that box.
- *
- * The resolver models the two boxes the placement rules address and the
- * data-orca-settings-open / data-orca-sidebar-wide body markers the skin sets,
- * so a test states the body state it means. It does not model the rest of the
- * page: those boxes are fixed by the host's own centered overlay, and no rule
- * here changes them.
- */
 interface CssRule {
   context: string
   selector: string
@@ -76,9 +52,6 @@ function parseRules(css: string): CssRule[] {
   return rules
 }
 
-// Parsed once: the width sweep below resolves the cascade for over a thousand
-// viewports, and re-reading and re-parsing an 80kB stylesheet each time made it
-// the slowest test in the file for no benefit.
 let parsedPatches: CssRule[] | undefined
 
 function patches(): CssRule[] {
@@ -91,7 +64,6 @@ interface Viewport {
   height: number
 }
 
-/** The skin's own :root custom properties the settings rules resolve against. */
 const ROOT_VARIABLES: Record<string, string> = {
   '--orca-sidebar-width': 'clamp(258px, 20.2vw, 326px)',
 }
@@ -99,14 +71,8 @@ const ROOT_VARIABLES: Record<string, string> = {
 function mediaQueryApplies(query: string, viewport: Viewport): boolean {
   return splitTopLevel(query, ',').some((alternative) =>
     alternative.split(/\s+and\s+/).every((feature) => {
-      // The suite models a plain desktop with motion allowed, so a
-      // reduced-motion preference never matches here.
       if (/^\(prefers-reduced-motion\s*:/i.test(feature)) return false
       const match = /^\(\s*(width|height)\s*(>=|<=)\s*(\d+(?:\.\d+)?)px\s*\)$/.exec(feature.trim())
-      // An unrecognized feature throws instead of answering false. Returning
-      // false would read as "this query does not apply here" and quietly drop
-      // a rule the browser would have applied, which is exactly the direction
-      // that makes a placement suite report a false pass.
       if (match === null) throw new Error('unsupported media feature: ' + feature)
       const actual = match[1] === 'width' ? viewport.width : viewport.height
       return match[2] === '>=' ? actual >= Number(match[3]) : actual <= Number(match[3])
@@ -114,14 +80,6 @@ function mediaQueryApplies(query: string, viewport: Viewport): boolean {
   )
 }
 
-/**
- * Whether a rule nested in this at-rule context reaches the viewport.
- *
- * A @media query is evaluated. @supports and @container are not modellable
- * here, so their blocks are read as applying -- which is only safe while none
- * of them addresses the settings overlay or panel, and a test below pins that.
- * Any other at-rule throws, so a new one cannot quietly drop declarations.
- */
 function contextApplies(context: string, viewport: Viewport): boolean {
   if (context === '') return true
   const atRule = /^@([a-z-]+)\s*/i.exec(context)
@@ -132,7 +90,6 @@ function contextApplies(context: string, viewport: Viewport): boolean {
   throw new Error('unsupported at-rule: ' + name)
 }
 
-/** A recursive-descent reader for the CSS values the skin writes here. */
 class Length {
   private cursor = 0
 
@@ -247,7 +204,6 @@ type Weight = [number, number, number]
 
 const compareWeight = (a: Weight, b: Weight): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
 
-/** Splits on a separator, ignoring separators nested inside parentheses. */
 function splitTopLevel(source: string, separator: ',' | ' '): string[] {
   const parts: string[] = []
   let depth = 0
@@ -265,13 +221,7 @@ function splitTopLevel(source: string, separator: ',' | ' '): string[] {
   return parts
 }
 
-/** Counts a selector as [ids, classes+attributes+pseudo-classes, elements]. */
 function specificityOf(selector: string): Weight {
-  // Selectors Level 4: :has() weighs exactly as its most specific argument
-  // and nothing else, so it is peeled off and its weight added column by
-  // column. Counting it as a pseudo-class as well would overstate every
-  // selector that uses it, and shifting its columns would compare an id
-  // against a class.
   let total: Weight = [0, 0, 0]
   let rest = selector
   for (let guard = 0; guard < 8; guard += 1) {
@@ -305,19 +255,11 @@ function specificityOf(selector: string): Weight {
   ]
 }
 
-/** The body markers a selector requires, read off its explicit body compound. */
 function bodyRequirements(selector: string): string[] {
   return [...selector.matchAll(/\bbody\[([^\]=]+)/g)].map((match) => match[1]!)
 }
 
-/**
- * The last compound of a selector, which is what decides which box it hits.
- */
 function lastCompound(selector: string): string {
-  // A combinator inside a functional pseudo-class is not a subject combinator:
-  // ":has(> [data-dsh-surface])" ends the overlay rather than descending from
-  // it, so the scan tracks parenthesis depth instead of splitting on every
-  // greater-than or space in the selector.
   let depth = 0
   let start = 0
   for (let index = 0; index < selector.length; index += 1) {
@@ -336,7 +278,6 @@ function hitsBox(selector: string, box: 'overlay' | 'panel'): boolean {
     : target === '[data-dsh-surface="settings"]'
 }
 
-/** The padding shorthand resolved to its four longhands. */
 function expandShorthand(property: string, value: string): Array<[string, string]> {
   if (property !== 'padding') return [[property, value]]
   const parts = splitTopLevel(value, ' ')
@@ -352,7 +293,6 @@ function expandShorthand(property: string, value: string): Array<[string, string
   ]
 }
 
-/** The declarations in effect for a box, after media queries and the cascade. */
 function appliedDeclarations(
   viewport: Viewport,
   box: 'overlay' | 'panel',
@@ -360,11 +300,6 @@ function appliedDeclarations(
 ): Record<string, string> {
   const winners = new Map<string, { weight: Weight; order: number; value: string }>()
   patches().forEach((rule, order) => {
-    // Which box a rule addresses is decided before its at-rule context is.
-    // A @keyframes block parses into "selectors" such as "0%" and "to" that
-    // address no element, so resolving its context first would mean teaching
-    // the resolver about every declaration at-rule in the stylesheet instead
-    // of only the ones that can place a dialog.
     const matching = splitTopLevel(rule.selector, ',')
       .filter((selector) => hitsBox(selector, box))
       .filter((selector) => bodyRequirements(selector).every((name) => body.has(name)))
@@ -398,7 +333,6 @@ function offset(mode: string | undefined, space: number, size: number): number {
   return 0
 }
 
-/** The dialog box, as the browser would place it in the given viewport. */
 function dialogBox(viewport: Viewport, body: ReadonlySet<string>): Box {
   const overlay = appliedDeclarations(viewport, 'overlay', body)
   const panel = appliedDeclarations(viewport, 'panel', body)
@@ -412,37 +346,15 @@ function dialogBox(viewport: Viewport, body: ReadonlySet<string>): Box {
 
 const centreOf = (from: number, size: number): number => from + size / 2
 
-/** The dialog box with the settings dialog open, in either sidebar state. */
 const withWideSidebar = new Set(['data-orca-settings-open', 'data-orca-sidebar-wide'])
 const withNarrowSidebar = new Set(['data-orca-settings-open'])
 
-/**
- * The sidebar rail, as the hook would measure it at this viewport.
- *
- * The skin's sidebar-width hook re-measures --orca-sidebar-width onto <body>
- * from the live sidebar, so this is the CSS default rather than the real thing
- * -- the suite cannot know a real measurement. It is what the DOCK branch is
- * written against, so it is the right bound for asserting the dock.
- */
 const measuredRail = (viewport: Viewport): number => length(ROOT_VARIABLES['--orca-sidebar-width']!, viewport)
 
-/**
- * The widest the sidebar rail can ever be.
- *
- * 326px is the clamp() ceiling in skin.css, and the hook's measurement can only
- * land under it. The centring branch has to clear this worst case rather than a
- * typical one: the hand-over width is derived from it, and a breakpoint moved
- * earlier than the derivation allows would put the dialog on the rail for the
- * widest sidebar the skin can produce while still clearing a typical one.
- */
 const WIDEST_RAIL = 326
 const RAIL_GAP = 16
 
 describe('orca-link settings dialog is centred on a large display', () => {
-  // The reporter's machine is a 3840x2160 panel; Windows display scaling is
-  // unknown. Scaling is what sets the CSS viewport, and the CSS viewport is
-  // what decides the outcome, so the three viewports below are the same 4K
-  // panel at 100%, 150% and 200% scaling.
   const FOUR_K: Array<[string, Viewport]> = [
     ['3840x2160 at 100% scaling', { width: 3840, height: 2160 }],
     ['2560x1440 at 150% scaling', { width: 2560, height: 1440 }],
@@ -459,17 +371,12 @@ describe('orca-link settings dialog is centred on a large display', () => {
         // Then the overlay centres the dialog on both axes rather than docking it
         expect(overlay['justify-content']).toBe('center')
         expect(overlay['align-items']).toBe('center')
-        // And the dialog's centre is the screen's centre
         expect(centreOf(box.left, box.width)).toBeCloseTo(viewport.width / 2, 1)
         expect(centreOf(box.top, box.height)).toBeCloseTo(viewport.height / 2, 1)
       })
     }
   }
 
-  // This one is a containment invariant, not the guard for the reported bug:
-  // the corner dock also kept the dialog on screen, so this passes either way.
-  // What it does catch is a centred panel whose own padding and size no longer
-  // fit, which is the failure mode centring introduces and docking never had.
   it('user never sees the dialog cross an edge of a large display', () => {
     // Given large displays, including the narrowest one that centres
     const viewports: Viewport[] = [
@@ -489,9 +396,6 @@ describe('orca-link settings dialog is centred on a large display', () => {
     }
   })
 
-  // The dock is kept precisely while a centred dialog would still land on the
-  // sidebar rail. These two viewports straddle the width where that stops
-  // being true, so neither branch can drift back into the other.
   it('hands the dialog over from the dock to the centre without either losing the rail', () => {
     // Given the narrowest display that still docks, and the narrowest that centres
     const docked: Viewport = { width: 1443, height: 900 }
@@ -500,30 +404,14 @@ describe('orca-link settings dialog is centred on a large display', () => {
     const dockedBox = dialogBox(docked, withWideSidebar)
     const centredBox = dialogBox(centred, withWideSidebar)
     // Then the docked one keeps the corner seat and still clears the rail it
-    // was written against, which is the branch this change must not disturb
     expect(centreOf(dockedBox.left, dockedBox.width)).toBeLessThan(centred.width / 2)
     expect(dockedBox.left).toBeGreaterThanOrEqual(measuredRail(docked) + RAIL_GAP)
-    // And the centred one takes the middle while still clearing the WIDEST rail
-    // the skin can produce, which is the bound 1444 was derived from. This is
-    // the assertion that fails if the hand-over width is ever moved earlier
-    // than the derivation allows: at 1380 the centred panel would start at
-    // 310px and sit under a 326px rail, while still clearing a typical one.
     expect(centreOf(centredBox.left, centredBox.width)).toBeCloseTo(centred.width / 2, 1)
     expect(centredBox.left).toBeGreaterThanOrEqual(WIDEST_RAIL + RAIL_GAP)
   })
 
-  // The hand-over test above pins one pair of widths, which is enough to
-  // catch the centring rule being deleted but not enough to catch its
-  // breakpoint being moved EARLIER, where the dialog is still centred and still
-  // passes the pair -- just at a width where it lands on the rail. This states
-  // the derivation as an invariant over the whole range instead: centring is
-  // allowed at any width, and only at widths where the panel clears the
-  // worst-case rail. Move the breakpoint below the derived width and the sweep
-  // walks straight into a width where the two disagree.
   it('centres the dialog only at widths where it clears the worst-case rail', () => {
     // Given every desktop width from the dock floor up to a large display.
-    // The sweep stops at 2000px: past there the panel clears the rail by
-    // hundreds of pixels, so no further width can be the deciding one.
     const failures: string[] = []
     for (let width = 1100; width <= 2000; width += 1) {
       const viewport: Viewport = { width, height: 900 }
@@ -563,9 +451,6 @@ describe('orca-link settings dialog is centred on a large display', () => {
     expect(box.height).toBe(viewport.height)
   })
 
-  // The resolver ignores !important, so a placement declaration that used it
-  // would be reported as the winning declaration while the browser computed
-  // something else. Nothing that places the dialog may use it.
   it('places the dialog without an important declaration', () => {
     // Given every rule that places the overlay or sizes the panel
     const important = patches().flatMap((rule) =>
@@ -578,11 +463,6 @@ describe('orca-link settings dialog is centred on a large display', () => {
     expect(important).toEqual([])
   })
 
-  // contextApplies reads @supports and @container blocks as applying, because a
-  // feature query and a container query are not things this suite can evaluate.
-  // That is only harmless while neither of them places a dialog, which is what
-  // this pins: if one ever starts to, the assumption has to become a real
-  // evaluation instead of a silent guess in the direction that hides a rule.
   it('keeps every rule the resolver cannot evaluate out of the dialog placement', () => {
     // Given every rule nested in a block whose condition cannot be evaluated
     const unmodellable = patches().filter((rule) => /^@(supports|container)\b/i.test(rule.context))

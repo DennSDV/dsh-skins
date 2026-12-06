@@ -1,10 +1,3 @@
-/**
- * Bulk skin maintenance: market version reading, version comparison, and the
- * read-only report the Skin Center's bulk buttons drive.
- *
- * The property under test throughout is that a stale install must be visible
- * and an unreachable market must never look like "everything is current".
- */
 
 import { describe, expect, it } from 'vitest'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
@@ -39,7 +32,6 @@ function catalogOf(entries: Array<{ id: string; version: string; origin: 'builti
   return { skins, diagnostics: [], capturedAt: 0 }
 }
 
-/** A fetch that always answers the market manifest with the given items. */
 function manifestFetch(items: unknown): typeof fetch {
   return (async () => new Response(JSON.stringify({ generated: '2026-10-05', items }), {
     status: 200,
@@ -59,8 +51,6 @@ describe('bulk: compareVersions', () => {
   })
 
   it('reads a malformed segment as zero so a corrupt version sorts oldest and gets repaired', () => {
-    // A garbage version must never look current: reading it as 0 sends the
-    // skin to the front of the update queue instead of silently skipping it.
     expect(compareVersions('not-a-version', '0.0.1')).toBeLessThan(0)
     expect(compareVersions('1.x.0', '1.0.0')).toBe(0)
   })
@@ -164,7 +154,6 @@ describe('bulk: the versions route', () => {
     body: { ok: boolean; error?: string; rows?: unknown[]; outdated?: number; total?: number }
   }
 
-  /** Serve the real route set and read one JSON response back from it. */
   async function callVersions(
     catalog: SkinCatalog,
     fetchImpl: typeof fetch,

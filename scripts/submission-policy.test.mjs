@@ -1,11 +1,3 @@
-/**
- * Submission policy: blocked contributors are refused by the workflow, and
- * prohibited works are refused at the copyright gate.
- *
- * The tests pin two things the workflow depends on: the repository's own policy
- * data, and the exit codes of the checker (1 = blocked, 2 = broken policy), so a
- * malformed policy file can never be mistaken for a contributor to refuse.
- */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

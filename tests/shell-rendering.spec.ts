@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Shell rendering adapter DOM-work contracts (#954 follow-up): the composer
- * seat is resolved once and reused while connected, the
- * `--dsh-composer-height` write is skipped when the value is unchanged,
- * mutation bursts coalesce into one measurement per animation frame, and
- * teardown cancels pending work.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -76,7 +69,6 @@ function rectFor(height: number): DOMRect {
   } as DOMRect
 }
 
-/** Mount a composer seat whose measured height is scripted by the caller. */
 function mountComposer(height: number): { el: HTMLElement; rect: ReturnType<typeof vi.fn> } {
   const el = document.createElement('div')
   el.setAttribute(COMPOSER_ATTR, COMPOSER_VALUE)
@@ -86,7 +78,6 @@ function mountComposer(height: number): { el: HTMLElement; rect: ReturnType<type
   return { el, rect }
 }
 
-/** Let the MutationObserver deliver its queued records (macrotask). */
 function deliverMutations(): Promise<void> {
   return new Promise(resolve => { setTimeout(resolve, 0) })
 }
@@ -98,7 +89,6 @@ function appliedHeight(): string {
 let framesStub: FrameStub
 let activeDispose: (() => void) | null = null
 
-/** Install the adapter and remember its teardown for the afterEach sweep. */
 function install(): () => void {
   activeDispose = installShellRenderingAdapter(document)
   return activeDispose
@@ -137,22 +127,17 @@ describe('shell rendering adapter DOM work', () => {
     expect(rect).toHaveBeenCalledTimes(1)
     expect(setSpy).toHaveBeenCalledTimes(1)
 
-    // Streaming-like churn: many mutation batches, each delivered on its own
-    // microtask checkpoint, all inside the same animation frame.
     for (let i = 0; i < 50; i++) {
       document.body.appendChild(document.createElement('div'))
       await Promise.resolve()
     }
     expect(framesStub.pending()).toBe(1)
-    // Nothing measured or written before the frame is flushed.
     expect(rect).toHaveBeenCalledTimes(1)
     expect(setSpy).toHaveBeenCalledTimes(1)
 
     framesStub.flush()
-    // One coalesced measurement for the whole burst, still one write total.
     expect(rect).toHaveBeenCalledTimes(2)
     expect(setSpy).toHaveBeenCalledTimes(1)
-    // The connected composer stayed cached: no repeated body query.
     expect(querySpy).toHaveBeenCalledTimes(1)
     expect(appliedHeight()).toBe('128px')
     expect(el.isConnected).toBe(true)
@@ -194,8 +179,6 @@ describe('shell rendering adapter DOM work', () => {
     await deliverMutations()
     framesStub.flush()
 
-    // The stale node is dropped, the replacement is re-queried, re-observed
-    // and measured.
     expect(observer.unobserve).toHaveBeenCalledWith(first)
     expect(observer.observe).toHaveBeenCalledWith(second)
     expect(observer.observe).toHaveBeenCalledTimes(2)
@@ -222,14 +205,12 @@ describe('shell rendering adapter DOM work', () => {
     expect(framesStub.cancelled()).toBe(1)
     framesStub.flush()
 
-    // The cancelled frame must not re-measure or re-apply the property.
     expect(rect).not.toHaveBeenCalled()
     expect(setSpy).not.toHaveBeenCalled()
     expect(appliedHeight()).toBe('')
     expect(observer.disconnect).toHaveBeenCalledTimes(1)
     expect(document.head.querySelector(`style[${SHELL_RENDERING_STYLE_ATTR}]`)).toBeNull()
 
-    // A later mutation cannot resurrect the adapter after teardown.
     document.body.appendChild(document.createElement('div'))
     await deliverMutations()
     expect(framesStub.pending()).toBe(0)
@@ -253,12 +234,6 @@ describe('shell rendering adapter DOM work', () => {
   })
 })
 
-/**
- * #1490: the dark-theme badge correction shipped for #1117 prefixed the
- * already-scoped selector list with body[data-ds-dark-theme], which emits
- * "body ... html ..." — the attribute sits on <body>, so no element can ever
- * match that descendant chain and the whole rule was dead CSS.
- */
 describe('shell rendering dark-theme badge correction', () => {
   it('scopes the dark-theme badge rule under the active visual selectors', () => {
     const css = shellRenderingCss()
@@ -267,8 +242,6 @@ describe('shell rendering dark-theme badge correction', () => {
   })
 
   it('never orders a scoped html prefix after a body attribute', () => {
-    // The dead-CSS shape: a body-prefixed selector whose target then requires an
-    // html ancestor. Guard the whole sheet, not just the badge rule.
     const offenders = shellRenderingCss()
       .split(',')
       .filter((selector) => {
@@ -280,14 +253,6 @@ describe('shell rendering dark-theme badge correction', () => {
   })
 })
 
-/**
- * #102: the fullscreen right-sidebar panel is a 100vw overlay whose inner
- * surfaces all inherit a translucent fill from the skin (--dsw-alias-bg-base at
- * roughly 10%, plus [data-dockkit-content] at ~34% in four skins), so the
- * conversation text read straight through the document preview. The settings
- * dialog has the same problem through --dsw-alias-bg-layer-2 (42%..96% alpha
- * across skins). Both corrections take the skin's own colour at full alpha.
- */
 describe('shell rendering opaque overlay surfaces', () => {
   const FULLSCREEN = '[data-sidebar-right-panel="fullscreen"][data-sidebar-right-open]'
   const SETTINGS = '[data-shortcut-modal="settings"]'
@@ -306,8 +271,6 @@ describe('shell rendering opaque overlay surfaces', () => {
 
   it('states an explicit opaque alpha and keeps a fallback', () => {
     const css = shellRenderingCss()
-    // The relative-colour line is what makes the surface opaque; the plain
-    // declaration before it is the engine fallback.
     expect(css).toContain('background-color: rgb(from var(--dsw-alias-bg-base, #05070d) r g b / 1) !important')
     expect(css).toContain('background-color: var(--dsw-alias-bg-base, #05070d) !important')
     expect(css).toContain('background-color: rgb(from var(--dsw-alias-bg-layer-2, #ffffff) r g b / 1) !important')
@@ -315,17 +278,12 @@ describe('shell rendering opaque overlay surfaces', () => {
   })
 
   it('never paints a collapsed panel', () => {
-    // The panel stays mounted and keeps its fullscreen attribute while
-    // collapsed; an unqualified rule would plate the viewport behind the
-    // conversation (black bands in the gaps).
     const css = shellRenderingCss()
     expect(css).not.toContain('[data-sidebar-right-panel="fullscreen"] {')
     expect(css).toContain('[data-sidebar-right-panel="fullscreen"][data-sidebar-right-open]')
   })
 
   it('never touches the docked push mode', () => {
-    // A see-through column beside the artwork is the intended docked look; only
-    // the fullscreen overlay is a bug.
     const rules = shellRenderingCss().split('}')
     for (const rule of rules) {
       const head = rule.split('{')[0] ?? ''

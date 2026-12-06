@@ -1,13 +1,6 @@
-/**
- * Preview serialization (issue #39 migration round): the wallpaper dimension
- * left with the built-in Wallpaper Engine bridge, so the coordinator now
- * arbitrates exactly two — skins and the custom theme. These tests pin the
- * orderings the card's try-on / exit / apply buttons rely on.
- */
 import { describe, expect, it, vi } from 'vitest'
 import { PreviewCoordinator } from '../src/client/preview-coordinator.ts'
 
-/** A skin seat whose preview state the test drives. */
 function skinSeat(previewing = false): {
   seat: { getState: () => { previewing: boolean }; exitTryOn: () => Promise<string | null> }
   calls: string[]
@@ -25,7 +18,6 @@ function skinSeat(previewing = false): {
   }
 }
 
-/** A custom-theme seat recording its lifecycle calls. */
 function themeSeat(previewing = false): {
   seat: { getState: () => { previewing: boolean }; exitTryOn: () => void; suspend: () => void; resume: () => void }
   calls: string[]
@@ -49,8 +41,6 @@ describe('PreviewCoordinator', () => {
     const skin = skinSeat(false)
     const theme = themeSeat(false)
     const coordinator = new PreviewCoordinator(skin.seat, theme.seat)
-    // One shared trace: the seats push into it, so the ordering across both
-    // dimensions is what the assertions read.
     const calls: string[] = []
     const exitSkin = skin.seat.exitTryOn
     skin.seat.exitTryOn = async () => { calls.push('skin-exit'); return await exitSkin() }
@@ -115,7 +105,6 @@ describe('PreviewCoordinator', () => {
     await coordinator.runCustomTheme(async () => { calls.push('custom-apply'); return null })
 
     // Then the already-live theme preview is committed in place: exiting the
-    // skin preview would flash the stock look under the applied theme
     expect(calls).toEqual(['custom-apply'])
   })
 

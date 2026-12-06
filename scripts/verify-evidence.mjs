@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * verify-evidence - prove that a skin pull request's evidence screenshots are the
- * same bytes as the files the pull request commits.
- *
- * A screenshot pasted into a description proves nothing about the code under
- * review: it can show a background that never existed in the diff. The rule is
- * mechanical. Every image the description references must have a byte-identical
- * twin committed under the evidence directory by the same pull request, and there
- * must be at least evidence.requiredImages of them. Anything else is refused
- * before a human looks at it; a match is handed to the intake gates.
- *
- * This script only decides and reports - closing the pull request is the
- * workflow's job - so it can be run read-only against any pull request.
- *
- * Usage:
- *   node scripts/verify-evidence.mjs --pr <number> [--comment-file <path>]
- *   node scripts/verify-evidence.mjs --body-file <path> --urls
- *
- * Environment: GITHUB_TOKEN or GH_TOKEN, GITHUB_REPOSITORY (owner/name).
- * Exit codes: 0 verified or not applicable, 4 refuse, 2 error.
- */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
@@ -27,20 +6,16 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const POLICY_FILE = join(ROOT, '.github', 'submission-policy.json')
-/** Refuse is 4, not 1: the Node runtime exits 1 for any uncaught error. */
 export const REFUSE_EXIT_CODE = 4
-/** A single evidence image larger than this is not a screenshot we compare. */
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 30_000
 const IMAGE_EXT = 'png|jpe?g|gif|webp|avif|bmp|mp4|mov|webm'
-/** GitHub's own attachment hosts serve extension-less image URLs. */
 const ATTACHMENT_RE = /https?:\/\/(?:github\.com\/user-attachments\/assets|private-user-images\.githubusercontent\.com)\/[^\s<>"')]+/gi
 const MARKDOWN_IMAGE_RE = /!\[[^\]]*\]\(\s*<?(https?:\/\/[^\s)<>]+)>?\s*\)/g
 const HTML_IMAGE_RE = /<img\b[^>]*\bsrc\s*=\s*["'](https?:\/\/[^"']+)["']/gi
 const BARE_IMAGE_RE = new RegExp('https?:\\/\\/[^\\s<>"\')\\]]+\\.(?:' + IMAGE_EXT + ')(?:\\?[^\\s<>"\')\\]]*)?', 'gi')
 
-/** Every distinct http(s) image the pull request description references, in order. */
 export function extractImageUrls(body) {
   if (typeof body !== 'string') return []
   const found = []
@@ -59,13 +34,6 @@ function shortUrl(url) {
   return url.length > 96 ? url.slice(0, 93) + '...' : url
 }
 
-/**
- * The decision for one pull request.
- *
- * images   - [{ url, sha256?, bytes?, error? }] the description's images, downloaded
- * committed- [{ path, sha256 }] files under the evidence directory this PR changes
- * required - how many images the description must reference
- */
 export function evaluateEvidence({ images, committed, required }) {
   if (!Array.isArray(images) || !Array.isArray(committed)) {
     throw new Error('evaluateEvidence: images and committed must be arrays')
@@ -131,7 +99,6 @@ function refuse(reason, detail, images, committed) {
   return { decision: 'refuse', reason, detail, comment: lines.join('\n') }
 }
 
-// --- GitHub access ---------------------------------------------------------
 
 function token() {
   return process.env.GITHUB_TOKEN || process.env.GH_TOKEN || ''
@@ -152,8 +119,7 @@ async function api(pathname, accept = 'application/vnd.github+json') {
 }
 
 /**
- * Download a contributor-supplied image. Deliberately no Authorization header:
- * these URLs are arbitrary hosts, and a token must never be offered to one.
+ * No Authorization header: the URL is contributor-supplied and may name any host.
  */
 async function downloadImage(url) {
   const response = await fetch(url, {
@@ -230,7 +196,6 @@ async function checkPullRequest({ repo, number, requiredImages, evidenceDir }) {
   return evaluateEvidence({ images, committed, required: requiredImages })
 }
 
-// --- CLI -------------------------------------------------------------------
 
 function readPolicy() {
   return JSON.parse(readFileSync(POLICY_FILE, 'utf8'))

@@ -1,9 +1,3 @@
-/**
- * Focused tests for the Windows XP Luna (xp) skin hooks: window chrome
- * (titlebar, statusbar), Start button self-healing injection into the sidebar
- * footer strip, settings click delegation, and cleanup. Exercises the real
- * skins/xp/hooks.mjs in jsdom.
- */
 
 // @vitest-environment jsdom
 
@@ -70,7 +64,6 @@ describe('xp hooks: Start button and Taskbar injection', () => {
   it('injects Start button and delegates click to settings button across nested sidebar layouts', () => {
     const { ctx, runCleanup } = setup()
 
-    // Simulate modern DSH sidebar structure with nested columns and a settings button
     const sidebar = document.createElement('aside')
     sidebar.setAttribute('data-slot', 'sidebar')
     const footerStrip = document.createElement('div')
@@ -90,11 +83,9 @@ describe('xp hooks: Start button and Taskbar injection', () => {
     expect(startBtn?.textContent).toContain('开始')
     expect(footerStrip.classList.contains('Ce-zfq_xpTaskbar')).toBe(true)
 
-    // Click delegation
     startBtn?.click()
     expect(clickSpy).toHaveBeenCalledTimes(1)
 
-    // Teardown
     runCleanup()
     expect(document.querySelector('button[class*="xpStart"]')).toBeNull()
     expect(footerStrip.classList.contains('Ce-zfq_xpTaskbar')).toBe(false)

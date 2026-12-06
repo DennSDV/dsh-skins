@@ -1,19 +1,3 @@
-/**
- * Fail-closed validator for skin.json manifest v2.
- *
- * Pure, dependency-free, safe in both the host (node) and the browser
- * bundle. Rules (issue #506, section 5):
- *  - unknown top-level / nested fields are hard errors (fail-closed);
- *  - the v1 fields `package` / `wiring` / `bodyAttr` are an explicit
- *    deprecated allowlist: ignored with a migration warning, never an
- *    error — otherwise the 11 legacy manifests would be rejected by their
- *    own validator;
- *  - all file references must be relative paths inside the skin directory
- *    (no leading slash, no "..", no protocol URLs);
- *  - `skinManifestVersion` declares file structure only; hooks runtime
- *    compatibility is carried by `facets.client.apiVersion` and checked
- *    by the loader, not here.
- */
 
 import { DEPRECATED_V1_FIELDS } from './types.ts'
 import type { SkinManifestV2, SkinManifestValidation } from './types.ts'
@@ -99,10 +83,6 @@ function checkContracts(value: unknown, path: string, errors: string[]): void {
   })
 }
 
-/**
- * Validate a parsed skin.json payload against the v2 contract.
- * Never throws; malformed input yields `ok: false` with human-readable errors.
- */
 export function validateSkinManifestV2(input: unknown): SkinManifestValidation {
   const errors: string[] = []
   const warnings: string[] = []
@@ -111,7 +91,6 @@ export function validateSkinManifestV2(input: unknown): SkinManifestValidation {
     return { ok: false, errors: ['manifest: must be a JSON object'], warnings }
   }
 
-  // Deprecated v1 allowlist first: ignore + migration warning, never fail.
   for (const field of Object.keys(input)) {
     if (DEPRECATED_SET.has(field)) {
       warnings.push(`deprecated v1 field "${field}" ignored; run the v1→v2 migration codemod`)

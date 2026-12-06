@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * External Wallpaper Engine interop (issue #39, migration round).
- *
- * The skin center delegates wallpaper support to
- * `dsh-plugin-wallpaper-engine`, which marks an active wallpaper with
- * `body[data-we-wallpaper]`. These tests pin the contract the rest of the
- * runtime depends on: the marker is read, never written; every flip is
- * reported once; and the watcher's teardown stops reporting.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -16,7 +7,6 @@ import {
   watchExternalWallpaperEngine,
 } from '../src/client/runtime/external-wallpaper-engine.ts'
 
-/** Flush the MutationObserver microtask queue. */
 async function flush(): Promise<void> {
   await Promise.resolve()
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -57,7 +47,6 @@ describe('external wallpaper engine watcher', () => {
     teardown = watchExternalWallpaperEngine(document, (active) => seen.push(active))
 
     // Then the first report is the state as it stands, so no frame of skin
-    // art is painted over the wallpaper
     expect(seen).toEqual([true])
   })
 
@@ -107,7 +96,6 @@ describe('external wallpaper engine watcher', () => {
 
     // When the watcher has been running
     // Then the delegated plugin's attribute is still absent: the interop is
-    // strictly read-only
     expect(document.body.hasAttribute(EXTERNAL_WE_ACTIVE_ATTR)).toBe(false)
   })
 })

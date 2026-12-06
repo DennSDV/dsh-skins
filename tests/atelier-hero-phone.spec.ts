@@ -2,14 +2,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Both atelier skins copy the host's desktop hero contract, which floors the
-// content width at 560px. On a 390px phone that floor is wider than the viewport,
-// so the hero's own layout could not fit: phoebe's three-column title pushed the
-// preview badge into the same space, and maid's badge hangs off the title's right
-// edge by design. Each skin now carries its own phone block — a skin is a
-// self-contained asset directory, so there is deliberately no shared stylesheet —
-// and the checks below pin the block that releases the floor, the values the
-// phone layout asks for, and the desktop values it must leave alone.
 
 interface CssRule {
   selector: string
@@ -53,9 +45,6 @@ const rulesOf = (css: string): CssRule[] => {
   return rules
 }
 
-// The top-level media blocks whose condition is the phone breakpoint, with the
-// rules they hold. Both the classic (max-width: 480px) and the range
-// (width <= 480px) spelling count, so reformatting a skin cannot hide a block.
 const phoneBlocks = (css: string): MediaBlock[] => {
   const source = strip(css)
   const blocks: MediaBlock[] = []
@@ -92,13 +81,11 @@ const declarations = (body: string): Map<string, string> => {
 interface SkinPhone {
   skin: string
   file: string
-  // The hero scope that owns the content-width floor.
   hero: string
   headline: string
   crest: string
   hairline: string
   badge: string
-  // How this skin's phone block has to neutralise the desktop badge placement.
   badgeFix: { property: string; value: string }
 }
 
@@ -111,7 +98,6 @@ const SKINS: SkinPhone[] = [
     crest: "body [data-phase='hero'] [class*='headline']:has(> [class*='fish']) > [class*='fish']",
     hairline: "body [data-phase='hero'] [class*='headline']:has(> [class*='fish'])::before",
     badge: "body [data-phase='hero'] [class*='previewBadge']",
-    // The desktop badge is the third grid column of the headline.
     badgeFix: { property: 'grid-column', value: '1 / -1' },
   },
   {
@@ -123,7 +109,6 @@ const SKINS: SkinPhone[] = [
       '[data-phase="hero"] :is([class*="headline"], [class*="Headline"]) :is([class*="fishHitbox"], [class*="fish"])',
     hairline: '[data-phase="hero"] :is([class*="headline"], [class*="Headline"]):has([class*="fish"]):before',
     badge: '[data-phase="hero"] [class*="previewBadge"]',
-    // The desktop badge hangs off the title with left: calc(100% + 8px) !important.
     badgeFix: { property: 'position', value: 'static !important' },
   },
 ]
@@ -148,15 +133,12 @@ describe.each(SKINS)('%s phone hero', (spec) => {
     expect(blocks.length, 'expected exactly one @media (max-width: 480px) block').toBe(1)
     const rules = blocks[0].rules
     // Then the hero scope releases the 560px floor to the viewport instead of
-    // keeping a desktop width on a phone screen
     const hero = declarations(withRule(rules, spec.hero, 'hero scope').body)
     expect(hero.get('--dsh-chat-content-width'), 'phone content width').toBe('100%')
     expect(hero.get('--dsh-composer-card-max-width'), 'phone composer width').toBe('100%')
-    // And no rule in the block reintroduces the floor
     for (const rule of rules) {
       expect(rule.body, rule.selector + ' still floors the width').not.toContain('560px')
     }
-    // The desktop floor itself stays where the desktop rules put it
     expect(css, 'desktop content floor').toContain('clamp(560px, 41vw, 740px)')
   })
 
@@ -169,7 +151,6 @@ describe.each(SKINS)('%s phone hero', (spec) => {
     expect(headline.get('max-width'), 'headline max width').toBe('100%')
     expect(headline.get('min-width'), 'headline min width').toBe('0')
     expect(headline.get('box-sizing'), 'headline box sizing').toBe('border-box')
-    // And the stacked rows and the title take the phone rhythm
     expect(headline.get('row-gap') ?? headline.get('gap'), 'headline row gap').toBe('22px')
     expect(headline.get('font-size'), 'headline font size').toBe('clamp(20px, 5.4vw, 27px)')
     expect(headline.get('transform'), 'headline translate').toBe('translateY(-2px)')
@@ -180,7 +161,6 @@ describe.each(SKINS)('%s phone hero', (spec) => {
     expect(crest.get('width'), 'crest width').toBe('56px')
     expect(crest.get('height'), 'crest height').toBe('56px')
     expect(hairline.get('top'), 'hairline top').toBe('28px')
-    // And the desktop sizes this block replaces are gone from it
     expect(crest.get('width'), 'desktop crest width').not.toBe('70px')
     expect(hairline.get('top'), 'desktop hairline top').not.toBe('34px')
   })
@@ -192,11 +172,8 @@ describe.each(SKINS)('%s phone hero', (spec) => {
     // Then it cannot overflow the content column
     expect(found.get('max-width'), 'badge max width').toBe('100%')
     expect(found.get('box-sizing'), 'badge box sizing').toBe('border-box')
-    // And the desktop placement that put it outside is neutralised
     expect(found.get(spec.badgeFix.property), 'badge ' + spec.badgeFix.property).toBe(spec.badgeFix.value)
     if (spec.skin === 'maid-atelier') {
-      // The desktop rule hangs the badge off the title with !important, so the
-      // phone rule has to answer it in kind
       expect(found.get('left'), 'badge left').toBe('auto !important')
       expect(found.get('top'), 'badge top').toBe('auto !important')
       expect(found.get('transform'), 'badge transform').toBe('none !important')
@@ -205,15 +182,6 @@ describe.each(SKINS)('%s phone hero', (spec) => {
   })
 })
 
-// The phone layout also owns the two mechanisms that put the page itself into a
-// horizontal scroll on a 390px host: the desktop column-resize handles and the
-// dock band. The handles are positioned from --dsh-chat-content-width, whose
-// desktop floor (680px in the host's active phase) parks the right strip at
-// 50% + 340px + 24px, past the viewport; the dock band is a centered flex line
-// whose chips are nowrap and do not shrink, so a wide strip overflowed instead
-// of wrapping. Both are fixed by removing the surplus, never by clipping the
-// band away: a fix that hid the dock or clipped it would zero scrollWidth while
-// destroying the strip.
 describe.each(SKINS)('%s phone overflow ownership', (spec) => {
   const css = readSkin(spec.skin, spec.file)
   const blocks = phoneBlocks(css)
@@ -228,7 +196,6 @@ describe.each(SKINS)('%s phone overflow ownership', (spec) => {
     // When the handle rule is read
     const found = rule('body [data-width-handle]')
     // Then the strips the host positions from the desktop content width are not
-    // rendered, so nothing can sit outside the viewport and extend the page
     expect(found.get('display'), 'width handle display').toBe('none')
   })
 
@@ -237,8 +204,6 @@ describe.each(SKINS)('%s phone overflow ownership', (spec) => {
     const found = rule('body [data-composer-dock]')
     // Then the line wraps when it does not fit
     expect(found.get('flex-wrap'), 'dock wrap').toBe('wrap')
-    // And the band is neither hidden nor clipped: zeroing scrollWidth by taking
-    // the strip away would be masking, not fixing
     expect(found.get('display'), 'dock display').toBeUndefined()
     expect(found.get('overflow'), 'dock overflow').toBeUndefined()
     expect(found.get('overflow-x'), 'dock overflow-x').toBeUndefined()

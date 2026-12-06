@@ -1,20 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The first screen honours a persisted wallpaper, all the way through boot
- * (issue #51).
- *
- * Withholding the document is only half of it. The browser half boots
- * asynchronously: with no `html[data-dsh-skin]` stamp it recovers the
- * selection from GET /active and activates it, so the first activation after
- * the host declined to deliver a skin is precisely the switch that would paint
- * a frame of skin back into the gap - a few hundred milliseconds later, which
- * is the same flash, moved.
- *
- * These tests pin the whole chain: the host marks a withheld document, the boot
- * activation stands down while that mark is outstanding, the peer's marker
- * ends the prediction, and a prediction the peer never answers expires on its
- * own so the remembered skin comes back.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -46,7 +30,6 @@ function jsonResponse(body: unknown): Response {
   })
 }
 
-/** A fetch that answers the two boot endpoints and 404s anything else. */
 function bootFetch(): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = String(input)
@@ -60,7 +43,6 @@ function stylesheetLinks(): HTMLLinkElement[] {
   return [...document.head.querySelectorAll<HTMLLinkElement>(`link[href*="${SKIN}/stylesheet"]`)]
 }
 
-/** Let the newest pending stylesheet load resolve; jsdom never fetches one. */
 function settleStylesheet(): void {
   const links = stylesheetLinks()
   if (links.length === 0) return
@@ -88,7 +70,6 @@ describe('the host mark on a withheld document (issue #51)', () => {
     expect(served).toContain(`${WALLPAPER_EXPECTED_ATTR}=""`)
     expect(served).not.toContain('data-dsh-skin')
 
-    // And it replaces rather than duplicates an existing mark
     expect(stampWallpaperExpected(served).match(new RegExp(WALLPAPER_EXPECTED_ATTR, 'g'))).toHaveLength(1)
   })
 
@@ -108,7 +89,6 @@ describe('the host mark on a withheld document (issue #51)', () => {
 describe('boot activation while a wallpaper is predicted (issue #51)', () => {
   it('stands the first activation down instead of refilling the withheld document', async () => {
     // Given the document the host withheld and marked, with the peer's marker
-    // not yet written (its client chain is still resolving)
     document.documentElement.setAttribute(WALLPAPER_EXPECTED_ATTR, '')
     const store = bootSkinRuntime({
       apiBase: API,
@@ -118,8 +98,6 @@ describe('boot activation while a wallpaper is predicted (issue #51)', () => {
 
     // When boot recovers the persisted selection and its switch settles
     // When boot recovers the persisted selection and its switch settles. The
-    // withheld activation installs no stylesheet, so there is no link to wait
-    // on: the settled selection is the signal that the switch completed.
     await vi.waitFor(() => { expect(store.controller.active).toBe(SKIN) })
     await vi.waitFor(() => { expect(store.controller.isSwitching()).toBe(false) })
 
@@ -128,7 +106,6 @@ describe('boot activation while a wallpaper is predicted (issue #51)', () => {
     expect(document.documentElement.hasAttribute('data-dsh-skin')).toBe(false)
     expect(store.controller.getState().stoodDown).toBe(true)
 
-    // And the user's choice is still remembered, not discarded
     expect(store.controller.getState().active).toBe(SKIN)
 
     store.shutdown()
@@ -136,7 +113,6 @@ describe('boot activation while a wallpaper is predicted (issue #51)', () => {
 
   it('paints the remembered skin when the prediction expires unanswered', async () => {
     // Given a prediction whose peer never stamps its marker (a wallpaper that
-    // failed to render)
     vi.useFakeTimers()
     document.documentElement.setAttribute(WALLPAPER_EXPECTED_ATTR, '')
     const store = bootSkinRuntime({

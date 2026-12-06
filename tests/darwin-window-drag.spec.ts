@@ -1,22 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1907: a standalone install of the skin center must not cancel the macOS
- * window-drag region.
- *
- * The official base stylesheet resolves every DIRECT body child into a
- * "-webkit-app-region: no-drag" box, and Electron composes the window's
- * draggable region as union(drag) minus union(no-drag). The decoration layers,
- * the composer frost follower and the skin backdrop veil are all full-viewport
- * body children mounted by this runtime for the STOCK look too, so without a
- * guard of their own they subtract the whole window from that region and the
- * title area stops dragging.
- *
- * The aggregate package (dsh-web-all) already carries that guard for the
- * bundles it inlines. A standalone install of this package never loads that
- * layer, so the guard has to ship in this package's own injected stylesheet -
- * and it has to be UNscoped by the active-visual heads, because the layers it
- * covers exist before any skin is chosen.
- */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -26,7 +8,6 @@ import {
   SHELL_RENDERING_STYLE_ATTR,
 } from '../src/client/runtime/shell-rendering.ts'
 
-/** Body children this runtime mounts, every one of them non-interactive. */
 const MOUNTED_BODY_CHILDREN = [
   '[data-dsh-skin-layer]',
   '[data-dsh-composer-frost]',
@@ -37,12 +18,10 @@ const GUARD_SELECTOR = /^html\[data-platform="darwin"\]\s+body\s*>\s*:is\(/
 const GUARD_DECLARATION = '-webkit-app-region: initial !important'
 const APP_REGION_DECLARATION = /-webkit-app-region\s*:/g
 
-/** Drop block comments so prose about the property is never read as a rule. */
 function withoutComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
-/** Every flat rule of the sheet, as selector text plus declaration text. */
 function rules(css: string): Array<{ selector: string; body: string }> {
   const found: Array<{ selector: string; body: string }> = []
   for (const rule of withoutComments(css).match(/[^{}]+\{[^{}]*\}/g) ?? []) {
@@ -55,7 +34,6 @@ function rules(css: string): Array<{ selector: string; body: string }> {
   return found
 }
 
-/** The single darwin body-child guard rule, or null when the sheet lacks it. */
 function darwinGuardRule(css: string): { selector: string; body: string } | null {
   const match = /(html\[data-platform="darwin"\]\s+body\s*>\s*:is\([^{]*)\{([^}]*)\}/.exec(withoutComments(css))
   if (match === null) return null
@@ -99,8 +77,6 @@ describe('macOS window-drag guard for skin-center body shells (#1907)', () => {
     const guard = darwinGuardRule(shellRenderingCss())
 
     // Then the exemption is a declaration of its own, marked important: the
-    // official selector outranks this one, and a non-important declaration
-    // would lose while still leaving the element inside the no-drag region
     expect(guard!.body).toContain('!important')
     expect(guard!.body).not.toContain('no-drag')
   })
@@ -113,7 +89,6 @@ describe('macOS window-drag guard for skin-center body shells (#1907)', () => {
     const guarded = rules(css).filter(rule => rule.body.match(APP_REGION_DECLARATION) !== null)
 
     // Then the darwin guard is the only one, so no other platform and no skin
-    // paint is affected, and its one head is the darwin anchor
     expect(guarded).toHaveLength(1)
     expect(guarded[0]!.selector).toMatch(GUARD_SELECTOR)
     expect(guarded[0]!.selector.split('html[data-platform="darwin"]')).toHaveLength(2)
@@ -125,8 +100,6 @@ describe('macOS window-drag guard for skin-center body shells (#1907)', () => {
 
     // When the guard selector is inspected
     // Then it anchors the platform alone: the decoration layers exist for the
-    // stock look, so an active-visual prefix would keep the defect alive in the
-    // exact case the issue reports
     expect(guard!.selector).not.toContain('html[data-dsh-skin]')
     expect(guard!.selector).not.toContain('html[data-dsh-custom-theme]')
   })
@@ -138,7 +111,6 @@ describe('macOS window-drag guard for skin-center body shells (#1907)', () => {
     const mounted = document.head.querySelector<HTMLStyleElement>(`style[${SHELL_RENDERING_STYLE_ATTR}]`)
 
     // Then the guard ships inside that one injected stylesheet, not as a
-    // parallel injection of its own
     expect(mounted).not.toBeNull()
     expect(mounted!.textContent).toBe(shellRenderingCss())
     expect(darwinGuardRule(mounted!.textContent!)).not.toBeNull()

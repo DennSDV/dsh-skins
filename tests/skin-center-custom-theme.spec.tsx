@@ -30,8 +30,6 @@ function customScope(
       const accepted = typeof acceptWrites === 'function'
         ? acceptWrites(field, next)
         : acceptWrites
-      // 0.1.7 answers a refused write with `false`; a throwing fake modelled a
-      // broken transport, which the contract still rejects with.
       if (!accepted) return false
       value = { ...value, [field]: next }
       for (const listener of listeners) listener()
@@ -272,12 +270,6 @@ describe('SkinCenter custom theme transactions', () => {
     expect(host.textContent).toContain(t('applyFailed'))
   })
 
-  // The card used to clear the wallpaper selection whenever a skin was
-  // applied or the official look was restored (#920). That coupling is gone
-  // with the built-in bridge (issue #39): the wallpaper belongs to
-  // `dsh-plugin-wallpaper-engine`, which the skin center must not write. The
-  // four cases below pin that the card leaves the wallpaper alone in every
-  // path — apply, restore, try-on and a failed switch.
 
   it('leaves the wallpaper selection alone when restoring the official look', async () => {
     // Given an active skin with a wallpaper rendering behind it
@@ -288,7 +280,6 @@ describe('SkinCenter custom theme transactions', () => {
     await click(buttonNamed(cardNamed('官方默认'), t('restore')))
 
     // Then the skin is gone but the wallpaper is untouched: it belongs to the
-    // delegated plugin, which never asked the skin center to manage it
     expect(clearSelection).not.toHaveBeenCalled()
   })
 

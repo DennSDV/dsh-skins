@@ -2,22 +2,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Issue #87: maid-atelier and phoebe-atelier shipped a light-theme caption token
-// that measures about 2.3:1 on the darkest light surface the skins paint, and a
-// dark-theme caption at 3.97:1 on the lightest dark layer, so both fell below the
-// WCAG AA floor of 4.5:1. The checks below pin the shipped values, every scope
-// that re-declares them (duplicated blocks included), and the contrast floor.
-//
-// The expected colours here are intentionally independent constants: the test
-// never reads an expectation back out of the stylesheets it inspects, and it
-// computes contrast itself instead of trusting a token name.
 
 const MIN_CONTRAST = 4.5
 
-// Darkest light surface either skin can paint behind label text: the cordis
-// panel gradient floor (#cfdcf4 at 94%) composited over the light shell.
 const WORST_LIGHT_SURFACE = '#d0ddf4'
-// Lightest dark surface: --dsw-alias-bg-layer-3 in dark mode (#20315b).
 const WORST_DARK_SURFACE = '#20315b'
 
 type SkinId = 'maid-atelier' | 'phoebe-atelier'
@@ -34,12 +22,8 @@ const LIGHT_INK: Record<SkinId, Record<TokenName, string>> = {
   'phoebe-atelier': { secondary: '#3a4361', tertiary: '#48526f', caption: '#56617c' },
 }
 
-// Dark caption family repaired with the light pass: the four maid blocks and the
-// three phoebe blocks that still carried the old #7f90b4 caption.
 const DARK_CAPTION = '#899cc2'
 
-// The dark-surface sidebar blocks are out of scope for #87 and must stay as
-// they are: light text painted on the skins' own navy sidebar in light mode.
 const SIDEBAR_DARK_SURFACE_INK: Record<TokenName, string> = {
   secondary: '#d7def0',
   tertiary: '#b5c1dd',
@@ -50,8 +34,6 @@ interface ScopeSpec {
   label: string
   file: string
   selector: string
-  // How many blocks declare these tokens for this selector. A count pins the
-  // duplicated blocks, so dropping one of them fails instead of passing.
   blocks: number
   tokens: TokenName[]
 }
@@ -214,10 +196,6 @@ const DARK_CAPTION_SCOPES: Record<SkinId, ScopeSpec[]> = {
   ],
 }
 
-// Light-mode blocks that paint the skins' porcelain text on their own navy
-// plate. The footer seat root used to be one of them, but in the light theme it
-// covers the ivory pilaster, so the porcelain palette now lives on the two leaf
-// controls that paint navy themselves (see the footer seat checks below).
 const SIDEBAR_DARK_SURFACE_SELECTORS = [
   ':is([data-pane="sidebar"], [class*="sidebarCol"])',
   "body :is([data-pane='sidebar'], [class*='sidebarCol'])",
@@ -325,7 +303,6 @@ describe.each(skins)('%s label tokens', (skin) => {
       for (const rule of blocks) {
         const found = declarations(rule.body)
         for (const token of scope.tokens) {
-          // And each token equals the expected colour, not the old one
           expect(
             found.get(TOKEN_PROPERTY[token]),
             scope.label + ' (' + scope.file + ') declares ' + TOKEN_PROPERTY[token],
@@ -339,7 +316,6 @@ describe.each(skins)('%s label tokens', (skin) => {
     // Given every rule in this skin's stylesheets
     const files = skin === 'maid-atelier' ? ['skin.css', 'patches.css'] : ['skin.css']
     // When a rule that is neither a dark-theme rule nor one of the out-of-scope
-    // sidebar blocks declares one of the label tokens
     const unified = new Set(Object.values(expected))
     for (const file of files) {
       for (const rule of skinRules(skin, file)) {
@@ -449,14 +425,6 @@ describe('no skin keeps the retired dark caption', () => {
     expect(offenders, offenders.join(', ')).toEqual([])
   })
 })
-// ---------------------------------------------------------------------------
-// The seat's own cascade is the second half of the badge defect. The footer
-// trigger rule and the Cordis badge rule both target a button in the same seat,
-// and the trigger rule out-specifies the badge (0,3,2 against 0,1,1), so the
-// badge's porcelain label was repainted in the trigger's dark gold. A real host
-// measured that combination; the checks below pin the exclusion that keeps the
-// two apart, and prove the surviving pair clears the floor on the plate the
-// badge actually paints.
 const PHOEBE_BADGE = 'body [data-cordis-badge]'
 const PHOEBE_BADGE_LIGHT = 'body:not([data-ds-dark-theme]) [data-cordis-badge]'
 const FOOTER_TRIGGER_LIGHT =
@@ -466,9 +434,7 @@ const FOOTER_TRIGGER_LIGHT_OLD =
 const FOOTER_TRIGGER_DARK =
   "body[data-ds-dark-theme] [data-phoebe-sidebar-footer] [data-slot='sidebar.footer.action'] button"
 
-// The brightest plate behind the seat: the ivory pilaster's gradient top stop.
 const IVORY_TOP = '#faf7f0'
-// The trigger's gold, which used to win the cascade on the badge.
 const TRIGGER_GOLD = '#8a6b2f'
 
 interface RgbaStop {
@@ -503,7 +469,6 @@ describe('phoebe footer seat cascade', () => {
     expect(blocks.length, 'expected one light footer trigger rule').toBe(1)
     // Then it still colours the seat's plain triggers
     expect(declarations(blocks[0].body).get('color'), 'footer trigger colour').toBe(TRIGGER_GOLD)
-    // And the un-excluded selector that repainted the badge is gone
     expect(rulesFor(rules, FOOTER_TRIGGER_LIGHT_OLD).length, 'un-excluded trigger selector').toBe(0)
   })
 
@@ -530,41 +495,19 @@ describe('phoebe footer seat cascade', () => {
     const stops = gradientStops(declarations(light[0].body).get('background') as string)
     expect(stops.length, 'expected two gradient stops').toBe(2)
     // When the label is measured over the light stop composited on the ivory
-    // plate the seat paints behind the badge
     const ink = badgeInk()
     const plate = overPlate(stops[0], IVORY_TOP)
     // Then it clears the floor at the weakest point of the plate
     expect(contrastRatio(ink, plate), ink + ' on ' + plate).toBeGreaterThanOrEqual(MIN_CONTRAST)
-    // And the trigger gold that used to win here cannot
     expect(contrastRatio(TRIGGER_GOLD, plate), TRIGGER_GOLD + ' on ' + plate).toBeLessThan(MIN_CONTRAST)
-    // The depth is what buys the floor: the original stop measured 3.70:1
     const shallow = overPlate({ ...stops[0], alpha: 0.74 }, IVORY_TOP)
     expect(contrastRatio(ink, shallow), ink + ' on ' + shallow).toBeLessThan(MIN_CONTRAST)
   })
 })
 
 
-// ---------------------------------------------------------------------------
-// The footer seat and the skin center's state pills.
-//
-// phoebe-atelier's ivory pilaster (skin.css: the light-theme sidebar gradient)
-// replaced the navy panel, but the footer seat [data-slot='sidebar.footer.action']
-// kept the near-white palette that was written for the navy one. A card mounted
-// there inherits its text instead of painting it, so it landed porcelain on ivory:
-// 1.08:1. The seat root now carries the light-surface ink and the porcelain
-// palette moved to the two leaf controls that paint a navy plate themselves.
-//
-// The skin center's state pills had the mirror-image problem: their text came
-// from --dsw-alias-brand-primary and --dsw-alias-state-success-primary, which are
-// affordance colours that do not follow a skin's label remap, so a skin could
-// change the card's body ink while the pill kept the host's. The pills now paint
-// their text with the label token and keep the semantic colour in the fill and a
-// non-zero border.
 
-// The ivory pilaster's own gradient floor: the darkest light surface behind the
-// seat, so the worst case for a dark ink.
 const IVORY_FLOOR = '#e8ebf4'
-// The navy the seat's leaf controls paint themselves.
 const NAVY_LEAF = '#0a173b'
 
 type InkToken = 'primary' | TokenName
@@ -620,13 +563,9 @@ describe('phoebe footer seat ink', () => {
     const found = declarations(blocks[0].body)
     // Then it still owns the surface, border and hover tokens
     expect(found.get('--dsw-alias-bg-base'), 'seat root surface').toBe('rgba(5, 14, 43, 0.96)')
-    // But it hands the label palette to the theme block and the navy leaves, so
-    // it cannot blanket the extension boundary with porcelain ink again
     for (const token of inkTokens) {
       expect(found.has(LABEL_PROPERTY[token]), 'seat root still declares ' + LABEL_PROPERTY[token]).toBe(false)
     }
-    // Its own colour still resolves through the label token, which is what makes
-    // the dark theme keep the porcelain ink instead of going dark on navy
     expect(found.get('color'), 'seat root color').toBe('var(--dsw-alias-label-primary)')
   })
 
@@ -658,7 +597,6 @@ describe('phoebe footer seat ink', () => {
       'porcelain leaf ink on ' + NAVY_LEAF,
     ).toBeGreaterThanOrEqual(MIN_CONTRAST)
     // Then the porcelain ink the seat used to inherit is below the floor on the
-    // ivory plate, so this guard cannot go quiet if the palette moves back
     expect(
       contrastRatio(seat.navyInk.primary, IVORY_FLOOR),
       'porcelain ink on the ivory plate',
@@ -678,16 +616,11 @@ const BADGE_RULES: BadgeRule[] = [
   { className: '.delegatedBadge', fillToken: '--dsw-alias-bg-layer-3', strokeToken: '--dsw-alias-border-l2' },
 ]
 
-// Neither atelier skin repaints the two semantic tokens, so the host's own light
-// values are the fill the pills paint; the values are the ones the module
-// carried before this change.
 const HOST_LIGHT_FILL: Record<string, string> = {
   '--dsw-alias-state-success-tertiary': '#dcf3e5',
   '--dsw-alias-button-primary-dimmed': '#e2edfc',
 }
 
-// Root layer-3 base that the delegated pill paints on, per skin and theme. Both
-// skins own this token, so the fill follows the skin rather than the host.
 const DELEGATED_FILL: Record<SkinId, Record<'light' | 'dark', string>> = {
   'maid-atelier': { light: '#e0e7f6', dark: '#20315b' },
   'phoebe-atelier': { light: '#e8ebf5', dark: '#20315b' },
@@ -743,7 +676,6 @@ describe('skin center state pills', () => {
       const rule = badgeRule(badge.className)
       // Then the rule carries no literal colour at all
       expect(rule.body, badge.className + ' bare hex').not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
-      // And brand blue is not what the text resolves to
       const color = declarations(rule.body).get('color') as string
       expect(color, badge.className + ' text colour').not.toContain('brand-primary')
       expect(color, badge.className + ' text colour').not.toContain('state-success-primary')
@@ -760,7 +692,6 @@ describe('skin center state pills', () => {
     expect(background).toBe('var(--dsw-alias-state-business-tertiary)')
     for (const skin of skins) {
       const darkInk = rootInk(skin, 'dark')
-      // And the actual label ink clears AA on the new plate, but failed on the old one
       expect(contrastRatio(darkInk, '#293d73'), skin + ' dark trying ink on business tertiary').toBeGreaterThanOrEqual(MIN_CONTRAST)
       expect(contrastRatio(darkInk, '#687aa6'), skin + ' dark trying ink on the previous dimmed plate').toBeLessThan(MIN_CONTRAST)
     }
@@ -783,13 +714,10 @@ describe('skin center state pills', () => {
         )
       }
       // Then the dark theme pairs the light ink with the dark plate the skin
-      // paints, which is the worst case for a light ink
       const darkFill = DELEGATED_FILL[skin].dark
       expect(contrastRatio(darkInk, darkFill), skin + ' dark ink ' + darkInk + ' on ' + darkFill).toBeGreaterThanOrEqual(
         MIN_CONTRAST,
       )
-      // And the polarity holds in both themes: the ink is always on the safe
-      // side of its own fill, so a darker or lighter fill only raises the ratio
       expect(relativeLuminance(lightInk), skin + ' light ink darker than its fill').toBeLessThan(
         relativeLuminance(DELEGATED_FILL[skin].light),
       )

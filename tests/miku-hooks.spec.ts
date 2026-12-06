@@ -1,8 +1,3 @@
-/**
- * Focused tests for the miku skin ports (v1 -> v2 skin-center): custom
- * cursor injection, right-panel collapse handling, and the light-theme art
- * asset wiring. Exercises the real skins/miku/hooks.mjs in jsdom.
- */
 
 // @vitest-environment jsdom
 
@@ -12,8 +7,6 @@ import path from 'node:path'
 
 import defineSkinHooks from '../skins/miku/hooks.mjs'
 
-/** Locate the miku skin asset dir no matter whether vitest's cwd is the
- *  package root or the monorepo root. */
 function mikuSkinDir(): string {
   for (const base of [process.cwd(), path.resolve(process.cwd(), 'packages/skins/skin-center')]) {
     const dir = path.join(base, 'skins', 'miku')
@@ -62,11 +55,6 @@ describe('miku hooks: custom cursors', () => {
 })
 
 describe('miku hooks: window-chrome geometry', () => {
-  // The skin center loads patches.css with its failure swallowed
-  // (loadStylesheet(patchesHref).catch(() => {})) and then runs installHooks
-  // regardless, so the injected bars can exist with no stylesheet at all.
-  // Without fixed positioning they become the last flow blocks of <body> and
-  // push the document past the viewport, making the whole interface scroll.
   it('injects fixed positioning for the bars so a missing patches.css cannot unpin them', () => {
     const { ctx, runCleanup } = setup()
     defineSkinHooks().apply(ctx)
@@ -89,8 +77,6 @@ describe('miku hooks: window-chrome geometry', () => {
     expect(document.head.querySelector('style[data-dsh-skin-chrome]')).toBeNull()
   })
 
-  // Guards the coupling itself: the sheet hard-codes the css-modules class
-  // names, so a rename in CLS would otherwise leave the bars unstyled again.
   it('styles exactly the class names the hook mounts', () => {
     const { ctx, runCleanup } = setup()
     defineSkinHooks().apply(ctx)
@@ -116,7 +102,6 @@ describe('miku hooks: collapse handling', () => {
     document.body.appendChild(collapsed)
 
     defineSkinHooks().apply(ctx)
-    // The poll's initial sync runs once during apply().
     expect(document.body.hasAttribute('data-dsh-aionui-collapsed')).toBe(true)
 
     runCleanup()
@@ -141,12 +126,10 @@ describe('miku skin: light-theme art', () => {
     const manifest = readManifest()
     const light = manifest.contributes.backgroundMedia.light
     expect(light.src).toBe('assets/miku-art-light.jpg')
-    // Keep dark on the shared art untouched.
     expect(manifest.contributes.backgroundMedia.dark.src).toBe('assets/miku-art.webp')
     const assetPath = path.join(mikuSkinDir(), light.src)
     expect(existsSync(assetPath)).toBe(true)
     const head = readFileSync(assetPath)
-    // JPEG magic bytes FF D8 FF.
     expect(head[0]).toBe(0xff)
     expect(head[1]).toBe(0xd8)
     expect(head[2]).toBe(0xff)

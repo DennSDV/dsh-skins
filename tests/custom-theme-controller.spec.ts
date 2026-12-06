@@ -6,10 +6,8 @@ import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-
 import { CustomThemeController } from '../src/client/custom-theme-controller.ts'
 import { CUSTOM_THEME_DEFAULTS, type CustomThemeConfig } from '../src/core/custom-theme.ts'
 
-/** How the fake form answers a write: accepted, refused (the Host said no), or a broken transport. */
 type WriteAnswer = 'accept' | 'refuse' | 'reject'
 
-/** Resolve the fake's write answer, which a test may switch mid-flight. */
 type WritePolicy = WriteAnswer | (() => WriteAnswer)
 
 function fakeScope(initial: Partial<CustomThemeConfig> = {}, policy: WritePolicy = 'accept'): {
@@ -250,7 +248,6 @@ describe('CustomThemeController', () => {
 
   it('user sees a Host-refused palette write as a failed save', async () => {
     // Given a card whose write the Host answers with `false` (a refusal or a
-    // skipped write, which 0.1.7 reports instead of rejecting)
     const { scope, calls } = fakeScope(CUSTOM_THEME_DEFAULTS, 'refuse')
     const controller = new CustomThemeController(scope, { doc: document })
 
@@ -260,7 +257,6 @@ describe('CustomThemeController', () => {
     await Promise.resolve()
 
     // Then nothing was stored, the shown profile keeps the persisted colour
-    // and the card reports the failure
     expect(calls).toHaveLength(0)
     expect(controller.profile('light').accent).toBe(CUSTOM_THEME_DEFAULTS.light.accent)
     expect(controller.getState().writeError).toContain('did not accept')

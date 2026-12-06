@@ -1,8 +1,3 @@
-/**
- * Tests for scripts/dsh-skin (v2): validate / install / use / list / current
- * against throwaway DSH_HOME / DSH_SKINS_HOME, so the real ~/.dsh is never
- * touched.
- */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -67,7 +62,6 @@ test('install copies a valid skin into the user skins dir; uninstall removes it'
   assert.equal(install.code, 0, install.out)
   const installed = join(install.home, '.dsh', 'skins', 'demo')
   assert.ok(existsSync(join(installed, 'skin.json')))
-  // Second install refuses without --force.
   const again = run(['install', dir], { DSH_HOME: join(install.home, '.dsh') })
   assert.equal(again.code, 1)
   assert.match(again.out, /already exists/)

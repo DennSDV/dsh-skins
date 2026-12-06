@@ -1,4 +1,3 @@
-/** Versioned user theme derived from the official stock theme. */
 
 export const SKIN_CUSTOM_THEME_NS = 'skin-custom-theme'
 export const CUSTOM_THEME_VERSION = 1 as const
@@ -34,7 +33,6 @@ export const CUSTOM_THEME_DEFAULTS: Readonly<CustomThemeConfig> = {
   },
 }
 
-/** The complete token surface this feature may emit. */
 export const CUSTOM_THEME_ALLOWED_TOKENS = [
   '--dsw-alias-bg-base',
   '--dsw-alias-bg-layer-1',
@@ -107,7 +105,6 @@ function normalizeProfile(value: unknown, fallback: Readonly<CustomThemeProfile>
   }
 }
 
-/** Normalize untrusted settings data into the current contract version. */
 export function normalizeCustomThemeConfig(value: unknown): CustomThemeConfig {
   const source = record(value)
   if (source.version !== undefined && source.version !== CUSTOM_THEME_VERSION) {
@@ -186,7 +183,6 @@ function block(selector: string, profile: CustomThemeProfile): string {
   return `${selector} {\n${body}\n}`
 }
 
-/** Build stock-only CSS from normalized, fixed token declarations. */
 export function buildCustomThemeCss(value: unknown): string {
   const config = normalizeCustomThemeConfig(value)
   return [

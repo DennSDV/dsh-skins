@@ -1,4 +1,3 @@
-/** Generated reviewed-hooks registry drift gate. */
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'

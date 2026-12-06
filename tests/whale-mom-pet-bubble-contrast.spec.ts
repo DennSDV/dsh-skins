@@ -2,13 +2,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// whale-mom's shell-wide [class*="bubble"] color rule also lands on the pet's
-// usage / status bubbles, whose background dsh-pet always paints dark navy
-// (.bubbleUsage). In the light theme --dsh-skin-text-strong is near-black, so
-// the "今日 ¥0.00 / 空闲时段 计价减半 · 余额" bubble became unreadable
-// (zhu1090093659/dsh-web#1636). A pet-scoped rule must keep the last word and
-// restore the pet's own light text color; the check is mechanical so the guard
-// cannot be dropped silently again.
 const PET_TEXT_COLOR = '#f4f7ff'
 
 const ATTRIBUTE_UNITS = /\[[^\]]*\]/g

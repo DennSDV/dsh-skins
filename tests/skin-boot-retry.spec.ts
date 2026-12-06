@@ -1,22 +1,5 @@
 // @vitest-environment jsdom
 
-/**
- * Cold-start boot adopt retries (issue #2085).
- *
- * On a cold start the first skin stylesheet request can land on a cold CSS
- * safety worker and answer HTTP 500 (the transform exceeds
- * SKIN_CSS_REQUEST_TIMEOUT_MS on that first request). Adding front of the boot
- * used to adopt the persisted skin exactly once and, on that single miss, fall
- * back to the official default and claim 'previous skin intact' - so a restart
- * always dropped the user's skin while the log said otherwise.
- *
- * Boot now retries the adopt with backoff on the SAME controller and only the
- * last failure falls back to the official default. These specs pin the four
- * required behaviors with fake timers (deterministic time): success on a retry
- * applies the persisted skin; every retry failing falls back to the default
- * with a truthful log; a user selection during the retry window cancels the
- * retries; and disposing the runtime cancels them too.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,28 +26,16 @@ function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 
-/**
- * Drain the pending microtask chain (the boot async IIFE up to the first
- * backoff wait, plus any adopt round-trip). Fake timers keep the backoff
- * timers suspended, so this never advances time.
- */
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 100; i += 1) await Promise.resolve()
 }
 
 interface Harness {
   store: SkinRuntimeStore
-  /** Every stylesheet href the controller tried to load, in order. */
   loadCalls: string[]
-  /** console.error messages captured from the controller's onError. */
   errorMessages(): string[]
 }
 
-/**
- * Boot a runtime whose persisted selection is PERSISTED, failing the first
- * `failTimes` requests for that skin's stylesheet and serving the rest. The
- * catalog also carries the official default so the fallback resolves.
- */
 function harness(options: { failTimes: number; retryDelaysMs?: readonly number[] }): Harness {
   const loadCalls: string[] = []
   let remainingFailures = options.failTimes
@@ -118,8 +89,6 @@ describe('cold-start boot adopt retries (issue #2085)', () => {
     const h = harness({ failTimes: 1, retryDelaysMs: [1000, 3000, 6000] })
     await flushMicrotasks()
 
-    // The first attempt failed: the page is still on the official default,
-    // the fallback log fired, and one retry is waiting on its backoff.
     expect(persistedLoads(h)).toHaveLength(1)
     expect(h.store.controller.active).toBeNull()
     expect(h.errorMessages().some((m) => m.includes('official default'))).toBe(true)
@@ -147,13 +116,9 @@ describe('cold-start boot adopt retries (issue #2085)', () => {
     await flushMicrotasks()
 
     // Then the persisted skin was tried four times (the initial attempt plus
-    // three retries) before giving up
     expect(persistedLoads(h)).toHaveLength(4)
-    // And the page fell back to the official default (the stock look)
     expect(h.store.controller.active).toBeNull()
     expect(document.documentElement.hasAttribute('data-dsh-skin')).toBe(false)
-    // And the log states the truthful outcome: it fell back to the official
-    // default, and it does NOT claim a previous skin stayed intact.
     const messages = h.errorMessages()
     expect(messages.some((m) => m.includes('stays on the official default'))).toBe(true)
     expect(messages.some((m) => m.includes('previous skin intact'))).toBe(false)
@@ -173,7 +138,6 @@ describe('cold-start boot adopt retries (issue #2085)', () => {
     expect(h.store.controller.active).toBe('harbor')
 
     // Then the pending and later retries stand down: the persisted skin is
-    // never tried again, and the user's choice stays on the page.
     await vi.advanceTimersByTimeAsync(10_000)
     await flushMicrotasks()
     expect(persistedLoads(h)).toHaveLength(before)

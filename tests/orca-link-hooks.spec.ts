@@ -1,8 +1,3 @@
-/**
- * Focused tests for the ORCA LINK (orca-link) skin port: scene layers,
- * wordmark/signal chrome, link-state projection, status character and
- * cleanup. Exercises the real skins/orca-link/hooks.mjs in jsdom.
- */
 
 // @vitest-environment jsdom
 
@@ -33,11 +28,6 @@ function sidebarFixture(): void {
   document.body.append(sidebar)
 }
 
-/**
- * The sidebar shell as the macOS desktop client renders it: the column opens
- * with the 52px traffic-light strip that carries the collapse toggle, and the
- * brand row (a plain span, not a New Session button) is the sibling below it.
- */
 function darwinSidebarFixture(): { pane: HTMLElement; strip: HTMLElement; logoRow: HTMLElement } {
   const sidebar = document.createElement('div')
   sidebar.setAttribute('data-slot', 'sidebar')
@@ -121,9 +111,6 @@ describe('orca-link hooks: scene layers and chrome', () => {
     const dark = document.body.querySelector('[data-skin-chrome="dark-scene"]')
     expect(light).not.toBeNull()
     expect(dark).not.toBeNull()
-    // The crossfade layers carry BOTH the Layer and Hero/Active classes on one
-    // element (the v1 stylesheet sizes them that way); a bare Layer wrapper
-    // would end up static with 0 height.
     const hero = light?.querySelector('.orca-ch-lightSceneLayer.orca-ch-lightSceneHero')
     const active = light?.querySelector('.orca-ch-lightSceneLayer.orca-ch-lightSceneActive')
     expect(hero).not.toBeNull()
@@ -170,15 +157,12 @@ describe('orca-link hooks: scene layers and chrome', () => {
     defineSkinHooks().apply(ctx)
 
     // Given the desktop shell's traffic-light strip and brand row, the chrome
-    // lands in the brand row: the strip must stay clear of the window buttons.
     expect(logoRow.querySelector('[data-orca-link-wordmark]')).not.toBeNull()
     expect(logoRow.querySelector('[data-orca-link-signal]')).not.toBeNull()
     expect(strip.querySelector('[data-orca-link-wordmark]')).toBeNull()
     expect(strip.querySelector('[data-orca-link-signal]')).toBeNull()
     expect(logoRow.getAttribute('data-orca-logo-row')).toBe('')
     expect(strip.hasAttribute('data-orca-logo-row')).toBe(false)
-    // The shell's own brand artwork is replaced by the wordmark on this shell
-    // too, where the brand host is the span rather than the button.
     expect(logoRow.querySelector(':scope > span')?.getAttribute('data-orca-link-brand')).toBe('')
 
     runCleanup()
@@ -271,14 +255,11 @@ describe('orca-link hooks: icon reconciler', () => {
     expect(miss.getAttribute('data-orca-link-icon')).toBeNull()
     expect(miss.querySelector('[data-orca-link-icon-art]')).toBeNull()
 
-    // Late-inserted svgs (session loads, skill pickers) reconcile through
-    // the mount observer as well.
     const late = makeSvg('M4 4l8 8M12 4l-8 8')
     document.body.append(late)
     await flush()
     expect(late.getAttribute('data-orca-link-icon')).toBe('close')
 
-    // Idempotent: further churn must not stack a second art group.
     document.body.append(document.createElement('div'))
     await flush()
     expect(late.querySelectorAll('[data-orca-link-icon-art]')).toHaveLength(1)
@@ -333,12 +314,6 @@ describe('orca-link hooks: composer seat and settings overlay', () => {
     return { root, seat, card }
   }
 
-  // dsh 0.2.0 ports the settings panel to <body>: SettingsPanel renders
-  // {overlay[role=presentation] > mask, dialog} through createPortal, so the
-  // dialog is a body child and NOT inside the sidebar.settings slot, which
-  // holds only the trigger row. The skin center marks the real dialog with
-  // [data-dsh-surface=settings] (semantic-adapter: a role=dialog containing
-  // the settings.section outlet), which is the anchor the skin watches.
   function settingsFixture(): { slot: HTMLElement; overlay: HTMLElement; dialog: HTMLElement } {
     const slot = document.createElement('div')
     slot.setAttribute('data-slot', 'sidebar.settings')
@@ -349,7 +324,6 @@ describe('orca-link hooks: composer seat and settings overlay', () => {
     const dialog = document.createElement('div')
     dialog.setAttribute('role', 'dialog')
     dialog.setAttribute('data-shortcut-modal', 'settings')
-    // the skin center's semantic adapter marks the real dialog this way
     dialog.setAttribute('data-dsh-surface', 'settings')
     const section = document.createElement('div')
     section.setAttribute('data-slot', 'settings.section')
@@ -390,7 +364,6 @@ describe('orca-link hooks: composer seat and settings overlay', () => {
     // Then the open marker is set
     expect(document.body.hasAttribute('data-orca-settings-open')).toBe(true)
 
-    // And when the dialog unmounts, the marker clears
     overlay.remove()
     await flush()
     expect(document.body.hasAttribute('data-orca-settings-open')).toBe(false)
@@ -486,7 +459,6 @@ describe('orca-link hooks: shell top inset', () => {
 
   it('re-reads the caption-strip offset when the shell styles the strip after the row mounts', () => {
     // Given a darwin shell whose strip is not yet sized by the shell's
-    // stylesheet, so the brand row still sits at the pane's content start
     const { ctx, runCleanup } = setup()
     const { pane, strip, logoRow } = darwinSidebarFixture()
     pane.style.paddingTop = '6px'
@@ -499,7 +471,6 @@ describe('orca-link hooks: shell top inset', () => {
     defineSkinHooks().apply(ctx)
 
     // Then the pane-anchored chrome starts at the browser-shell offset, and the
-    // boxes that decide that offset are watched
     expect(inset()).toBe('0px')
     const observer = FakeResizeObserver.instances.find((instance) => instance.observed.includes(strip))
     expect(observer).toBeDefined()
@@ -507,13 +478,11 @@ describe('orca-link hooks: shell top inset', () => {
     expect(observer?.observed).toContain(pane)
 
     // When the stylesheet lands, giving the 52px strip its seat and pushing the
-    // brand row 34px down without any further DOM change
     seat(strip, 0, 52)
     seat(logoRow, 40, 60)
     observer.fire()
 
     // Then the offset follows the layout, so the pricing light keeps its seat
-    // relative to the wordmark instead of staying 34px above the row
     expect(inset()).toBe('34px')
 
     runCleanup()

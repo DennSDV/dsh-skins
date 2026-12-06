@@ -1,21 +1,5 @@
 // @vitest-environment jsdom
 
-/**
- * Built-in v2 skin acceptance tests (issue #506, M3).
- *
- * Two gates for every skin directory under skins/:
- *
- *  1. Catalog + CSS: the directory loads through loadSkinCatalog with zero
- *     diagnostics, its skin.json passes validateSkinManifestV2, and both
- *     skin.css / patches.css pass transformSkinCss (force-scoping +
- *     whitelist) without throwing.
- *  2. Hooks lifecycle: hooks.mjs (when present) imports with no top-level
- *     side effects, apply(ctx) does not throw against a jsdom
- *     SkinHooksContext double (six real decoration-layer divs, light
- *     theme, no-op subscribe), and after dispose + every registered
- *     cleanup the document contains no node the activation added, the
- *     body attributes are restored and the document title is back.
- */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,7 +13,6 @@ import { validateSkinManifestV2 } from '../src/core/manifest-v2/validate.ts'
 import { loadSkinCatalog } from '../src/skin-repo.ts'
 
 const SKINS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'skins')
-/** A path that never exists, so the catalog sees no user skins. */
 const NO_USER_SKINS = join(tmpdir(), 'dsh-builtin-skins-spec-no-user-dir')
 
 const LAYER_NAMES = ['background', 'ambient', 'top', 'bottom', 'sidebar', 'foreground']
@@ -136,9 +119,6 @@ describe('built-in v2 skins: catalog and stylesheets', () => {
 
   it('ice-princess: every tooltip background carries the fixed white bubble text (#1515)', () => {
     const css = readFileSync(join(SKINS_DIR, 'ice-princess', 'skin.css'), 'utf8')
-    // The official Tooltip paints its label with --dsw-static-neutral-bluish-00
-    // (pure white), which no skin token can remap, so the background has to
-    // carry the contrast in both theme blocks.
     const backgrounds = [...css.matchAll(/--dsw-alias-tooltip-bg:\s*([^;]+);/g)].map((match) => match[1]!.trim())
     expect(backgrounds.length).toBeGreaterThanOrEqual(2)
     for (const background of backgrounds) {
@@ -148,9 +128,6 @@ describe('built-in v2 skins: catalog and stylesheets', () => {
 
   it('stellar-diva: every tooltip background carries the fixed white bubble text (#72)', () => {
     const css = readFileSync(join(SKINS_DIR, 'stellar-diva', 'skin.css'), 'utf8')
-    // Same host constraint as ice-princess above: the official Tooltip paints
-    // its label with --dsw-static-neutral-bluish-00, so a light-mode
-    // --dsw-alias-tooltip-bg of #FFFFFF made the label invisible (issue #72).
     const backgrounds = [...css.matchAll(/--dsw-alias-tooltip-bg:\s*([^;]+);/g)].map((match) => match[1]!.trim())
     expect(backgrounds.length).toBeGreaterThanOrEqual(2)
     for (const background of backgrounds) {
@@ -173,12 +150,9 @@ describe('built-in v2 skins: catalog and stylesheets', () => {
 
 describe('built-in v2 skins: hooks lifecycle', () => {
   beforeAll(() => {
-    // Hermetic: hooks must never reach the network from a unit test. Every
-    // data path in the built-in hooks fails safe on a rejected fetch.
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline in tests')))
   })
 
-  /** Snapshot of every body attribute (name -> value) for restore checks. */
   const bodyAttributes = () => {
     const out = new Map()
     for (const attr of document.body.attributes) out.set(attr.name, attr.value)
@@ -211,8 +185,6 @@ describe('built-in v2 skins: hooks lifecycle', () => {
         expect(backgrounds[0]!.children).toHaveLength(3)
         expect(backgrounds[0]!.style.cssText).not.toBe(originalStyles[0])
 
-        // A host layer replacement must not make the old nodes unreachable
-        // to cleanup, even if one of them has been moved elsewhere.
         document.body.append(backgrounds[0]!.firstElementChild!)
         layers.background = backgrounds[1]!
         await vi.advanceTimersByTimeAsync(100)
@@ -235,7 +207,6 @@ describe('built-in v2 skins: hooks lifecycle', () => {
 
   for (const id of hookSkinIds) {
     it(id + ': import is side-effect free and apply/cleanup leaves nothing behind', async () => {
-      // Six real decoration-layer divs, as the controller mounts them.
       const layers = {}
       for (const name of LAYER_NAMES) {
         const el = document.createElement('div')
@@ -245,9 +216,6 @@ describe('built-in v2 skins: hooks lifecycle', () => {
         layers[name] = el
       }
 
-      // Prime the <title> element: jsdom creates it lazily on the first
-      // document.title write, and the skins that pin a title would
-      // otherwise leave a "new" node behind.
       document.title = 'builtin-skins-spec'
       const beforeNodes = new Set(document.querySelectorAll('*'))
       const beforeTitle = document.title
@@ -255,8 +223,6 @@ describe('built-in v2 skins: hooks lifecycle', () => {
 
       const mod = await import(pathToFileURL(join(SKINS_DIR, id, 'hooks.mjs')).href)
       expect(typeof mod.default).toBe('function')
-      // Importing must not have touched the DOM (contract: no top-level
-      // side effects).
       expect([...document.querySelectorAll('*')].every((el) => beforeNodes.has(el))).toBe(true)
 
       const hooks = mod.default()
@@ -277,14 +243,10 @@ describe('built-in v2 skins: hooks lifecycle', () => {
 
       expect(() => hooks.apply(ctx)).not.toThrow()
 
-      // Dispose path: optional dispose() first, then the cleanups in
-      // reverse registration order (the controller's order). Cleanup must
-      // be idempotent — run the whole set a second time.
       expect(() => hooks.dispose?.()).not.toThrow()
       for (const cleanup of [...cleanups].reverse()) cleanup()
       for (const cleanup of cleanups) cleanup()
 
-      // No node the activation added may survive teardown.
       const survivors = [...document.querySelectorAll('*')].filter((el) => !beforeNodes.has(el))
       expect(survivors.map((el) => el.outerHTML.slice(0, 120))).toEqual([])
       expect(document.title).toBe(beforeTitle)

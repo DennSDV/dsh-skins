@@ -1,10 +1,3 @@
-/**
- * Slider track visibility guard (issue #309): under the official default
- * light theme every --dsw-alias-bg-layer-* token maps to the same white, so
- * a track filled with bg-layer-3 becomes invisible against the card. The
- * track must carry an independent border-token outline and explicit
- * webkit/moz track rules instead of relying on layer contrast alone.
- */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 

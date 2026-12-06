@@ -1,30 +1,3 @@
-/**
- * Primary-action token contract audit (issue #506 follow-up).
- *
- * The official shell renders filled primary buttons from one matched set:
- * --dsw-alias-button-primary-fill (fill), --dsw-alias-button-primary-hover
- * (hover) and --dsw-alias-label-primary-foreground (text on the fill). The
- * skin-center loader completes partially-declared sets from skin anchors
- * (see ./fallback.ts derivePrimaryActionFallbacks), so the worst outcome is
- * a legible button; this audit is the author-facing, progressive check that
- * warns when a skin's declarations leave a gap the loader has to fill, and
- * when the fill/foreground pair fails a WCAG 3:1 UI-contrast gate.
- *
- * Rules (conservative, warning-only — never fatal):
- *  - a skin declaring none of the primary-action family (brand, button-*,
- *    foreground) is a deliberate shell-CTA skin and stays silent;
- *  - completeness: fill is satisfied by button-primary-fill OR
- *    brand-primary; hover by button-primary-hover OR the fill anchor;
- *    foreground by label-primary-foreground OR the matched pair
- *    brand-primary + brand-primary-invert (the legacy convention);
- *  - contrast: resolved per theme (light / dark), values resolved through
- *    the skin's own token maps plus the official static palette; unresolvable
- *    values skip the check. The shell defaults stand in when the skin omits
- *    the token (light: #0f1115 on #ffffff, dark: #f9fafb on #0f1115 — the
- *    official theme's own pair, always legible).
- *
- * @module @linxin666/dsh-client-ui-skin-center/css-safety/token-audit
- */
 
 export interface TokenAuditStylesheet {
   filename: string
@@ -42,22 +15,13 @@ export const PRIMARY_ACTION_FOREGROUND = '--dsw-alias-label-primary-foreground'
 export const BRAND_PRIMARY = '--dsw-alias-brand-primary'
 export const BRAND_PRIMARY_INVERT = '--dsw-alias-brand-primary-invert'
 
-/** WCAG contrast floor for UI components (large text / non-text parts). */
 export const PRIMARY_ACTION_CONTRAST_WARNING = 3
 
-/** Shell fill/foreground defaults per theme (both resolve to the official
- * theme's own matched CTA: #0f1115 on #ffffff light, #f9fafb on #0f1115 dark). */
 const SHELL_CTA: Record<Theme, { fill: string; foreground: string }> = {
   light: { fill: '#0f1115', foreground: '#ffffff' },
   dark: { fill: '#f9fafb', foreground: '#0f1115' },
 }
 
-/**
- * Official static palette values referenced through var() by skinned tokens
- * (the subset the built-in skins actually use; mirrors the official
- * dsh-client-ui-theme static table). If a value ever drifts, contrast
- * resolution degrades to "skip", never to a wrong verdict.
- */
 const STATIC_PALETTE: Record<string, string> = {
   '--dsw-static-amber-400': '#f7ad31',
   '--dsw-static-amber-500': '#f59e0b',
@@ -90,7 +54,6 @@ interface ParsedTokens {
   byTheme: Record<Theme, Map<string, string>>
 }
 
-/** Index of the brace that closes the one opened at `open`. */
 function matchClose(css: string, open: number): number {
   let depth = 0
   for (let i = open; i < css.length; i += 1) {
@@ -104,7 +67,6 @@ function matchClose(css: string, open: number): number {
   return -1
 }
 
-/** Recursive scan: map every custom-property declaration to a theme bucket. */
 function parseDefinitions(css: string): ParsedTokens {
   const defined = new Set<string>()
   const light = new Map<string, string>()
@@ -116,9 +78,6 @@ function parseDefinitions(css: string): ParsedTokens {
     for (;;) {
       const open = source.indexOf('{', i)
       if (open === -1 || open >= limit) return
-      // An at-rule recurses only INSIDE its own block: without the bound, the
-      // nested scan would re-walk every remaining block of the file for each
-      // at-rule (exponential on nested @media/@supports/@container chains).
       const rawClose = matchClose(source, open)
       const close = rawClose === -1 || rawClose >= limit ? -1 : rawClose
       const head = source.slice(i, open)
@@ -152,7 +111,6 @@ function withoutComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
-/** Normalize #rgb / #rrggbb / #rrggbbaa to #rrggbb (alpha ignored). */
 function normalizeHex(v: string): string | null {
   const m = /^#([0-9a-f]{3,8})$/i.exec(v)
   if (m === null) return null
@@ -162,7 +120,6 @@ function normalizeHex(v: string): string | null {
   return null
 }
 
-/** Resolve one declaration value to a #rrggbb color (one theme map). */
 function resolveColor(value: string, theme: Theme, parsed: ParsedTokens, depth = 0): string | null {
   const v = value.trim()
   const hex = normalizeHex(v)
@@ -184,7 +141,6 @@ function rgbOf(hex: string): [number, number, number] | null {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]
 }
 
-/** WCAG 2.x relative luminance of a #rrggbb/#rgb color. */
 function luminance(hex: string): number | null {
   const rgb = rgbOf(hex)
   if (rgb === null) return null
@@ -196,7 +152,6 @@ function luminance(hex: string): number | null {
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 }
 
-/** WCAG contrast ratio between two colors (foreground over background). */
 function contrastRatio(fg: string, bg: string): number | null {
   const l1 = luminance(fg)
   const l2 = luminance(bg)
@@ -219,11 +174,6 @@ const ANCHOR_TOKENS = [
   BRAND_PRIMARY_INVERT,
 ]
 
-/**
- * Audit one skin's stylesheets (in application order) against the
- * primary-action token contract. Warning-only: the loader's completion
- * rules keep every outcome legible, so this never fails a skin.
- */
 export function auditTokenContract(stylesheets: readonly TokenAuditStylesheet[]): TokenAuditResult {
   const warnings: string[] = []
   if (stylesheets.length === 0) return { warnings }
@@ -254,7 +204,6 @@ export function auditTokenContract(stylesheets: readonly TokenAuditStylesheet[])
     const fillResolved = resolveColor(fill, theme, parsed)
     const foregroundResolved = resolveColor(foreground, theme, parsed)
     if (fillResolved === null || foregroundResolved === null) {
-      // Unresolvable var chains skip the ratio check rather than guess.
       continue
     }
     const ratio = contrastRatio(foregroundResolved, fillResolved)

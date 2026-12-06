@@ -1,13 +1,3 @@
-/**
- * Contract tests for the skin.json manifest v2 validator (issue #506, M1).
- *
- * Pins the fail-closed rules and — critically — the deprecated v1 allowlist:
- * a legacy manifest must be rejected ONLY for missing v2 structure, never
- * for its v1-only fields (package / wiring / bodyAttr), which yield
- * migration warnings instead. The 11 legacy packages were retired from the
- * repository (M3), so the allowlist case runs against a synthetic manifest
- * carrying exactly the v1-only field set every retired manifest shared.
- */
 
 import { describe, expect, it } from 'vitest'
 
@@ -164,8 +154,6 @@ describe('validateSkinManifestV2', () => {
   })
 
   it('keeps legacy v1 manifests on the deprecated allowlist (never unknown-field)', () => {
-    // The shape every retired v1 skin.json shared: v1-only fields
-    // (package / wiring / bodyAttr) and no v2 structure at all.
     const legacyV1 = {
       id: 'harbor',
       name: '夕港',

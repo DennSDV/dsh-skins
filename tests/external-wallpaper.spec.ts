@@ -1,13 +1,3 @@
-/**
- * Delegated Wallpaper Engine plugin probe (issue #39, migration round).
- *
- * The probe decides whether the card points the user at
- * `dsh-plugin-wallpaper-engine` (install command + docs) or reports that the
- * plugin is present. Each signal is a separate way the plugin reaches a
- * profile — the manifest dependency of an npm or link install, and the wiring
- * row in a patch layer — and the tests pin the two together with the
- * "not installed" steady state.
- */
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,11 +20,6 @@ import {
   persistedExternalWallpaperActive,
 } from '../src/external-wallpaper.ts'
 
-/**
- * One user home whose `.dsh` harness home carries the requested profiles.
- * The probe takes the same `home` argument the launcher does: a user home
- * whose `.dsh` child is the harness home.
- */
 function userHome(...profiles: string[]): string {
   const home = mkdtempSync(join(tmpdir(), 'skin-external-we-'))
   for (const profile of profiles.length > 0 ? profiles : ['web']) {
@@ -43,7 +28,6 @@ function userHome(...profiles: string[]): string {
   return home
 }
 
-/** Write one profile's manifest with the given dependency value. */
 function writeManifest(home: string, spec: string | null, profile = 'web'): void {
   const dependencies = spec === null ? {} : { [EXTERNAL_WE_PLUGIN]: spec }
   writeFileSync(
@@ -52,12 +36,10 @@ function writeManifest(home: string, spec: string | null, profile = 'web'): void
   )
 }
 
-/** Write one profile's patch layer. */
 function writeProfilePatch(home: string, patch: string, profile = 'web'): void {
   writeFileSync(join(home, '.dsh', 'profiles', profile, 'cordis.patch.yml'), patch)
 }
 
-/** Write the harness-home patch layer (the CLI's secondary location). */
 function writeHomePatch(home: string, patch: string): void {
   writeFileSync(join(home, '.dsh', 'cordis.patch.yml'), patch)
 }
@@ -123,7 +105,6 @@ describe('delegated wallpaper plugin detection', () => {
 
     // When the probe runs
     // Then a DISABLED row still counts: the plugin is installed and wired, so
-    // the card must not offer to install it again
     expect(detectExternalWallpaperEngine({ home, profile: 'web' }).installed).toBe(true)
   })
 
@@ -207,10 +188,6 @@ describe('external wallpaper signal matching', () => {
   })
 })
 
-/**
- * One peer data directory holding the selection file the way its host writes
- * it. A string config is written verbatim, so a truncated file is expressible.
- */
 function weDataDir(config: unknown): string {
   const dir = mkdtempSync(join(tmpdir(), 'skin-we-data-'))
   writeFileSync(join(dir, EXTERNAL_WE_CONFIG_FILE), typeof config === 'string' ? config : JSON.stringify(config))
@@ -233,7 +210,6 @@ describe('first-screen wallpaper prediction (issue #51)', () => {
     // Then the config file is read from exactly there
     expect(externalWallpaperConfigPath(env).replace(/\\/g, '/'))
       .toBe(join(env[EXTERNAL_WE_DATA_DIR_ENV], EXTERNAL_WE_CONFIG_FILE).replace(/\\/g, '/'))
-    // And with no override the documented default applies
     expect(externalWallpaperConfigPath({}).replace(/\\/g, '/'))
       .toBe(join(homedir(), EXTERNAL_WE_DEFAULT_DATA_DIR, EXTERNAL_WE_CONFIG_FILE).replace(/\\/g, '/'))
   })
@@ -263,7 +239,6 @@ describe('first-screen wallpaper prediction (issue #51)', () => {
 
     // When each is pre-judged
     // Then the answer is "no wallpaper", so a broken read cannot cost a user
-    // the skin they selected
     expect(persistedExternalWallpaperActive({ [EXTERNAL_WE_DATA_DIR_ENV]: missing })).toBe(false)
     expect(persistedExternalWallpaperActive({ [EXTERNAL_WE_DATA_DIR_ENV]: truncated })).toBe(false)
     expect(persistedExternalWallpaperActive({ [EXTERNAL_WE_DATA_DIR_ENV]: absent })).toBe(false)

@@ -1,7 +1,3 @@
-/**
- * Tests for the skin CSS safety pipeline (issue #506).
- * Scoping is skin-center owned; violations fail closed.
- */
 
 import { readFileSync } from 'node:fs'
 
@@ -43,7 +39,6 @@ describe('transformSkinCss scoping', () => {
     ].join('\n')
     const { code } = transformSkinCss(css, { skinId: ID, filename: 'skin.css', deriveFallbacks: true })
     expect(code).not.toContain('--dsw-specific-input-major: color-mix')
-    // Semantic / structural groups stay untouched.
     expect(code).not.toContain('--dsw-alias-state-error-primary:')
     expect(code).not.toContain('--dsw-alias-button-primary-fill:')
     expect(code).not.toContain('--dsw-alias-bg-mask-1:')
@@ -61,12 +56,8 @@ describe('transformSkinCss scoping', () => {
     // When fallback derivation runs over the official token contract
     const { code } = transformSkinCss(css, { skinId: ID, filename: 'skin.css', deriveFallbacks: true })
     // Then --dsw-alias-label-error matches the -label- group and
-    // --dsw-alias-interactive-bg-hover-danger matches -bg-/-interactive-, but
-    // both are state colors: tinting them would recolor an error or a danger
-    // affordance with the skin's own accent.
     expect(code).not.toContain('--dsw-alias-label-error:')
     expect(code).not.toContain('--dsw-alias-interactive-bg-hover-danger:')
-    // The guard stays narrow: ordinary alpha.2 surfaces keep their tint.
     expect(code).toContain('--dsw-alias-bg-layer-4: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 65%, transparent);')
     expect(code).toContain(
       '--dsw-alias-bg-document-preview: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 65%, transparent);',
@@ -94,14 +85,11 @@ describe('transformSkinCss scoping', () => {
     ].join('\n')
     const { code } = scope(css)
     expect(code).toContain(`${SCOPE} {`)
-    // Only custom properties are cloned; colors stay html-scoped.
     expect(code).toContain(`${SCOPE} body {`)
     expect(code).toContain('--dsw-alias-bg-base: #ffffff29;')
     expect(code).toContain('--dsw-alias-bg-layer-1: #f3f8ff2e;')
     const bodyClone = code.slice(code.indexOf(`${SCOPE} body {`))
     expect(bodyClone).not.toContain('color: #123')
-    // Backgrounds are cloned (the official opaque body background would
-    // otherwise hide the skin's html-level base background).
     expect(bodyClone).toContain('background-color: #eef')
   })
 
@@ -174,8 +162,6 @@ describe('transformSkinCss scoping', () => {
     const { code } = scope(css)
     expect(code).toContain(`${SCOPE} body {`)
     expect(code).toContain('--dsw-alias-bg-base: #141a2eb3;')
-    // The dark-only rule keeps its declaration but is not re-cloned
-    // (it already lives on a body scope): exactly one occurrence.
     expect(code.split('--dsw-alias-bg-layer-1: #181f36b3;').length).toBe(2)
   })
 
@@ -195,8 +181,6 @@ describe('transformSkinCss scoping', () => {
     ].join('\n')
     const { code } = scope(css)
     expect(code).toContain(`${SCOPE} body { --shiki-background: var(--dsw-alias-markdown-code-block); }`)
-    // The dark alias itself stays body-scoped so the re-bound variable
-    // resolves the dark value in dark mode and the light value in light mode.
     expect(code).toContain(`${SCOPE} body[data-ds-dark-theme]`)
   })
 
@@ -248,8 +232,6 @@ describe('transformSkinCss scoping', () => {
   it('keeps @keyframes unscoped', () => {
     const { code } = scope('@keyframes harbor-drift { from { opacity: 0; } to { opacity: 1; } }')
     expect(code).toContain('@keyframes harbor-drift')
-    // The scope string appears only in the appended #root neutralization
-    // rule; the keyframes name itself must never be rewritten.
     expect(code).not.toContain(`${SCOPE} @keyframes`)
   })
 
@@ -377,9 +359,6 @@ describe('token audit traversal', () => {
     const started = Date.now()
     const result = auditTokenContract([{ filename: 'patches.css', css: nested }])
     expect(Date.now() - started).toBeLessThan(1000)
-    // The fill is declared only inside the nested at-rule chain; a traversal
-    // that escapes its block or re-walks the file would either miss the
-    // token (widening the missing-anchor warnings) or never finish.
     expect(result.warnings.every((warning) => !warning.includes('"button-primary-fill" is not defined')))
       .toBe(true)
     expect(result.warnings.every((warning) => !warning.includes('primary action contrast'))).toBe(true)
@@ -393,9 +372,6 @@ describe('official token contract', () => {
 
   it('user gets the published token contract and the generated registry in agreement', () => {
     // Given the contract json and the generated registry shipped side by side
-    // scripts/official-tokens-snapshot.mjs writes both artifacts; a partial
-    // regeneration (json without the ts, or vice versa) would silently change
-    // the derivation universe, so the registry is the contract.
     // When the contract is compared with the registry module
     expect(contract.contractVersion).toBe(1)
     // Then every token list, count and prefix invariant matches
@@ -410,10 +386,8 @@ describe('official token contract', () => {
     // When the two alpha.2 additions and two long-standing gaps are looked up
     // Then each one is present in the shipped registry
     for (const token of [
-      // genuinely new in alpha.2 (alpha.1 union 291 -> alpha.2 union 293)
       '--dsw-alias-code-diff-added',
       '--dsw-alias-code-diff-deleted',
-      // present since alpha.1 but never captured by the retired shell-only scan
       '--dsw-alias-bg-document-preview',
       '--dsw-alias-label-document-preview',
       '--dsw-alias-bg-layer-4',

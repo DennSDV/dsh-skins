@@ -1,7 +1,3 @@
-/**
- * Skin repository tests: dual-source discovery, fail-closed validation,
- * user-shadows-builtin, immutable snapshots, path containment.
- */
 
 import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -155,8 +151,6 @@ describe('loadSkinCatalog', () => {
       for (const rel of ['skin.json', 'skin.css', 'hooks.mjs']) {
         writeFileSync(join(dir, rel), readFileSync(join(reviewed, rel)))
       }
-      // Declarative files that are outside the executable identity may differ;
-      // recovery trusts only the complete manifest plus declared hook bytes.
       writeFileSync(join(dir, 'skin.css'), '.customized { color: lime; }')
 
       const catalog = loadSkinCatalog({ builtinDir: builtin, userDir: user })
@@ -189,13 +183,10 @@ describe('loadSkinCatalog', () => {
     })
 
     it('refuses hooks without provenance or after tampering', () => {
-      // no provenance at all
       writeMarketSkin('noprovenance', null)
-      // provenance, then the hooks bytes were replaced afterwards
       const tampered = writeMarketSkin('tampered', null)
       writeFileSync(join(tampered, 'dsh-market.provenance.json'), JSON.stringify(provenanceFor(tampered, 'tampered', ['skin.json', 'hooks.mjs'])))
       writeFileSync(join(tampered, 'hooks.mjs'), 'export default () => ({ apply() { return 1 } }) // tampered')
-      // provenance from a foreign source
       const foreign = writeMarketSkin('foreign', null)
       const prov = provenanceFor(foreign, 'foreign', ['skin.json', 'hooks.mjs']) as { source: string }
       prov.source = 'https://example.com'
@@ -211,7 +202,6 @@ describe('loadSkinCatalog', () => {
     it('pins the facet entry path through the skin.json hash', () => {
       const dir = writeMarketSkin('repinned', null)
       writeFileSync(join(dir, 'dsh-market.provenance.json'), JSON.stringify(provenanceFor(dir, 'repinned', ['skin.json', 'hooks.mjs'])))
-      // post-install manifest rewrite pointing the facet at another file
       writeFileSync(join(dir, 'skin.json'), JSON.stringify(v2('repinned', {
         facets: { client: { entry: 'other.mjs', apiVersion: 'x-org.linxin666.skin-center/v1alpha1' } },
       }), null, 2))
@@ -328,7 +318,6 @@ describe('verifyAllSkinsIntegrity', () => {
 
 describe('repairSkin and verifyAndRepairAllSkins', () => {
   it('automatically repairs tampered skins from local source mirror or mock fetch', async () => {
-    // Write mirror source for 'my-skin'
     const mirror = join(root, 'mirror')
     const mirrorSkinDir = join(mirror, 'my-skin')
     mkdirSync(mirrorSkinDir, { recursive: true })
@@ -336,10 +325,8 @@ describe('repairSkin and verifyAndRepairAllSkins', () => {
     writeFileSync(join(mirrorSkinDir, 'skin.json'), manifestContent)
     writeFileSync(join(mirrorSkinDir, 'skin.css'), '.pristine { color: blue; }')
 
-    // Write a corrupted user install of 'my-skin'
     writeSkin(user, 'my-skin', JSON.parse(manifestContent))
     writeFileSync(join(user, 'my-skin', 'skin.css'), '.corrupted { color: red; }')
-    // Provenance with incorrect hash
     writeFileSync(join(user, 'my-skin', 'dsh-market.provenance.json'), JSON.stringify({
       version: 1,
       source: 'https://dsh-market.com',
@@ -353,7 +340,6 @@ describe('repairSkin and verifyAndRepairAllSkins', () => {
     const catalogCache = new Map()
     const getCatalog = () => loadSkinCatalog({ builtinDir: builtin, userDir: user, catalogCache })
 
-    // Verify and auto-repair
     const summary = await verifyAndRepairAllSkins(getCatalog, {
       userDir: user,
       catalogCache,
@@ -365,7 +351,6 @@ describe('repairSkin and verifyAndRepairAllSkins', () => {
     expect(summary.issues).toBe(0)
     expect(summary.valid).toBe(1)
 
-    // Check that file on disk is restored to pristine content
     const restoredCss = readFileSync(join(user, 'my-skin', 'skin.css'), 'utf8')
     expect(restoredCss).toBe('.pristine { color: blue; }')
   })

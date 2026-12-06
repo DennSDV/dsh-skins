@@ -1,14 +1,3 @@
-/**
- * whale-mom's plugin-manager page surface (#1683).
- *
- * The official plugin manager paints no background of its own: the page
- * column, the official/installed groups and the plugin rows sit straight on
- * the skin's full-bleed artwork, and with the skin-center background scrim at
- * its default 0 the whale-mom layers there are fully transparent, so titles
- * and descriptions drown in the illustration. The skin must give that page a
- * surface in BOTH themes; the check is mechanical so the guard cannot be
- * dropped silently again.
- */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -29,7 +18,6 @@ const RULES: Rule[] = (CSS.match(/[^{}]+\{[^{}]*\}/g) ?? []).map((rule) => {
   }
 })
 
-/** The declared background of the first rule whose selector list matches. */
 function backgroundFor(match: (selector: string) => boolean): string | undefined {
   for (const rule of RULES) {
     if (!rule.selectors.some(match)) continue

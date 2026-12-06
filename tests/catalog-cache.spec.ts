@@ -1,10 +1,3 @@
-/**
- * Catalog cache tests: repeated snapshots reuse the memoized catalog until
- * the source fingerprint changes, then invalidate immediately — a workshop
- * install (new skin dir), an in-place skin.json edit, and a removed skin dir
- * all force the next request to rescan. Active-state writes (POST /active)
- * live outside the sources and must never invalidate the cache.
- */
 
 import * as fs from 'node:fs'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -17,9 +10,6 @@ import { writeActiveState } from '../src/active-state.ts'
 import { loadSkinCatalog } from '../src/skin-repo.ts'
 import type { CatalogCacheEntry } from '../src/skin-repo.ts'
 
-// Count catalog I/O without changing behavior: the file reads are what the
-// cache must avoid on a second unchanged request, re-reads are what a
-// successful invalidation requires.
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
   return {
@@ -30,8 +20,6 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-// Reads of catalog manifests only: other modules in the test graph (active
-// state) legitimately read their own json files.
 const readManifestCalls = (): number => vi.mocked(fs.readFileSync).mock.calls
   .filter(([p]) => typeof p === "string" && p.endsWith("skin.json")).length
 const readdirCalls = (): number => vi.mocked(fs.readdirSync).mock.calls.length
@@ -84,17 +72,12 @@ describe('skin catalog cache', () => {
     const first = loadSkinCatalog({ builtinDir: builtin, userDir: user, now: () => 100, catalogCache: cache })
     expect(first.skins.map((s) => s.manifest.id).sort()).toEqual(['custom', 'harbor'])
     expect(first.capturedAt).toBe(100)
-    // One manifest read per skin on the cold scan.
     expect(readManifestCalls()).toBe(2)
 
     const second = loadSkinCatalog({ builtinDir: builtin, userDir: user, now: () => 200, catalogCache: cache })
-    // Same immutable entries, capturedAt re-stamped to the observation time,
-    // and not a single skin.json read on the warm request.
     expect(second.skins.map((s) => s.manifest.id).sort()).toEqual(['custom', 'harbor'])
     expect(second.capturedAt).toBe(200)
     expect(readManifestCalls()).toBe(2)
-    // The mtime fingerprint still re-reads both roots and stats each manifest
-    // (4 readdirs cold: 2 fingerprint + 2 scan; 2 readdirs warm), but no scan.
     expect(readdirCalls()).toBe(6)
     expect(statCalls()).toBe(4)
   })
@@ -109,15 +92,12 @@ describe('skin catalog cache', () => {
     writeSkin(user, 'workshop', v2('workshop'))
     const second = loadSkinCatalog({ builtinDir: builtin, userDir: user, catalogCache: cache })
     expect(second.skins.map((s) => s.manifest.id)).toEqual(['harbor', 'workshop'])
-    // The invalidated request re-reads every manifest, including the new skin.
     expect(readManifestCalls()).toBe(readsAfterFirstScan + 2)
   })
 
   it('re-scans when an existing skin.json is modified in place', () => {
     const manifestPath = join(builtin, 'harbor', 'skin.json')
     writeSkin(builtin, 'harbor', v2('harbor', { version: '1.0.0' }))
-    // Deterministic mtimes: a plain rewrite is ns-precise on modern filesystems
-    // but coarse on FAT-style media, so pin distinct values explicitly.
     utimesSync(manifestPath, 1_700_000_000, 1_700_000_000)
     const cache = new Map<string, CatalogCacheEntry>()
     const first = loadSkinCatalog({ builtinDir: builtin, userDir: user, catalogCache: cache })
@@ -165,14 +145,10 @@ describe('skin catalog cache', () => {
     const readsAfterScan = readManifestCalls()
     const readdirsAfterScan = readdirCalls()
 
-    // The active selection persists next to the skins root, outside both
-    // catalog sources (defaultActiveStatePath), so switching skins never
-    // invalidates the catalog cache.
     writeActiveState(join(root, 'state', 'active.json'), { active: 'harbor' })
 
     const reload = loadSkinCatalog({ builtinDir: builtin, userDir: user, catalogCache: cache })
     expect(reload.skins.map((s) => s.manifest.id)).toEqual(['harbor'])
-    // No manifest re-reads; only the two roots are re-fingerprinted (2 readdirs).
     expect(readManifestCalls()).toBe(readsAfterScan)
     expect(readdirCalls()).toBe(readdirsAfterScan + 2)
   })

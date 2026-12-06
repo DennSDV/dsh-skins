@@ -1,18 +1,3 @@
-/**
- * One-click install of the delegated wallpaper plugin (issue #39).
- *
- * The card's Install button goes through whichever plugin-management face the
- * host publishes. These tests pin the properties that matter: the spec is
- * validated before it ever reaches a manager (a manifest must not drive an
- * install shape the store would reject), the official in-process manager is
- * preferred whenever both faces exist (it is the only writer on the packaged
- * Desktop client), and a refusal is surfaced rather than reported as success.
- *
- * The faces store is a module-level singleton, so every case imports a FRESH
- * copy of the module: a face left over from an earlier case would otherwise be
- * read as "a manager is published" and the no-manager case would pass for the
- * wrong reason.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type InstallModule = typeof import('../src/client/external-wallpaper-install.ts')
@@ -24,21 +9,14 @@ beforeEach(async () => {
   mod = await import('../src/client/external-wallpaper-install.ts')
 })
 
-/** A stand-in for the official in-process manager's remote namespace. */
 function nativeFace(installBundle: (spec: string, options?: unknown) => Promise<unknown>) {
   return { installBundle: installBundle as never }
 }
 
-/** A stand-in for the family plugin-manager face. */
 function familyFace(install: (spec: string) => Promise<unknown>) {
   return { isLoopback: true, install: install as never }
 }
 
-/**
- * Publish a fixed set of faces through the module's own bridge.
- * @param faces - the faces to make visible; an omitted one stays absent.
- * @returns the teardowns the bridge registered.
- */
 function publishFaces(faces: { native?: unknown; family?: unknown }): Array<() => void> {
   const teardowns: Array<() => void> = []
   mod.bridgeWallpaperInstallFaces({

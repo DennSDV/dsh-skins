@@ -1,11 +1,3 @@
-/**
- * Blue Fantasy running-status row readability backing guards (issue #20 / dsh-web#1756).
- *
- * Host 0.2.0-rc.1 renders the running status row with [data-chat-running="true"]
- * and [data-shimmer]. The old hashed class substring [class*="turnStatus"] no longer exists.
- * The guard ensures the dead selector is removed and the semantic selector
- * [data-chat-running] > span:has([data-shimmer]) is present with its readability plate.
- */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'

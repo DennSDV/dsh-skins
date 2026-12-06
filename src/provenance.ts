@@ -1,23 +1,3 @@
-/**
- * Official-market provenance verification (issue #1073).
- *
- * Skins installed one-click from the DSH Market carry a
- * dsh-market.provenance.json written by the market installer at install
- * time, pinning every installed file to its sha256 and to the market
- * origin. The market's skin content is built from THIS repository (same
- * review, same release), so when the on-disk skin.json and hooks entry
- * hash-match the provenance, the hooks bytes are exactly the reviewed
- * bytes and may run like a built-in skin's.
- *
- * Fail-closed: invalid provenance and any post-install byte mismatch keep the
- * hooks-refused behavior for user-directory skins. A pre-provenance install
- * recovers only by matching this release's generated reviewed identity.
- * Forging the provenance
- * requires write access to $DSH_HOME itself — an attacker with that access
- * can already install full plugins, so the file is a provenance record,
- * not a capability guard against the local user.
- * @module @linxin666/dsh-client-ui-skin-center/provenance
- */
 
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -25,10 +5,8 @@ import { dirname, join, sep } from 'node:path'
 
 import { REVIEWED_SKIN_HOOKS } from './reviewed-hooks.generated.ts'
 
-/** Provenance filename written by the market installer (mirrors PROVENANCE_FILENAME in @linxin666/dsh-client-ui-market; no cross-package runtime import). */
 export const MARKET_PROVENANCE_FILENAME = 'dsh-market.provenance.json'
 
-/** Market origin the provenance must pin (mirrors MARKET_ORIGIN in @linxin666/dsh-client-ui-market). */
 export const MARKET_PROVENANCE_SOURCE = 'https://dsh-market.com'
 
 function sha256Hex(abs: string): string | null {
@@ -39,12 +17,6 @@ function sha256Hex(abs: string): string | null {
   }
 }
 
-/**
- * Whether the skin directory at dir carries valid official-market
- * provenance for skinId whose declared hooks entry (already validated as a
- * safe relative path by the manifest validator) hash-matches the recorded
- * bytes — skin.json included, so the facet entry path itself is pinned.
- */
 export function verifyMarketProvenance(dir: string, skinId: string, hooksEntry: string): boolean {
   let raw: unknown
   try {
@@ -70,9 +42,8 @@ export function verifyMarketProvenance(dir: string, skinId: string, hooksEntry: 
 }
 
 /**
- * Recover a pre-provenance Workshop install only when its executable identity
- * is byte-for-byte one of this release's reviewed market skins. This is a
- * read-only fallback: no provenance is minted and no user file is replaced.
+ * A pre-provenance Workshop install is recovered only when its hooks identity
+ * matches a reviewed release; the check is read-only and mints no provenance.
  */
 export function verifyReviewedLegacyHooks(dir: string, skinId: string, hooksEntry: string): boolean {
   const reviewed = REVIEWED_SKIN_HOOKS[skinId]
@@ -92,11 +63,6 @@ export interface SkinIntegrityReport {
   totalFilesChecked: number
 }
 
-/**
- * Deep integrity verification of one skin directory: checks all files declared
- * in dsh-market.provenance.json against recorded sha256 hashes, or verifies
- * against the reviewed legacy registry when provenance is absent.
- */
 export function verifySkinIntegrity(
   dir: string,
   skinId: string,
@@ -177,7 +143,6 @@ export function verifySkinIntegrity(
     }
   }
 
-  // No valid provenance file
   const hooksEntry = options.hooksEntry
   if (hooksEntry) {
     const legacyTrusted = verifyReviewedLegacyHooks(dir, skinId, hooksEntry)
@@ -251,10 +216,6 @@ export interface SkinRepairResult {
   repairedFiles?: number
 }
 
-/**
- * Repairs a corrupted or tampered skin directory by pulling pristine files
- * from the local source tree or the official DSH Market and rewriting provenance.
- */
 export async function repairSkinFromMarket(
   destDir: string,
   skinId: string,
@@ -264,7 +225,6 @@ export async function repairSkinFromMarket(
     return { ok: false, id: skinId, error: 'invalid-id' }
   }
 
-  // 1. Check local source mirror if available
   const localDir = options.localSourceDir
     ?? (existsSync(join(import.meta.dirname, '..', 'skins', skinId, 'skin.json'))
       ? join(import.meta.dirname, '..', 'skins', skinId)
@@ -297,7 +257,6 @@ export async function repairSkinFromMarket(
     }
   }
 
-  // 2. Fetch from market
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? 15_000
   try {
@@ -351,14 +310,14 @@ export async function repairSkinFromMarket(
         renameSync(tmp, destDir)
       } catch {
         const start = Date.now()
-        while (Date.now() - start < 50) { /* spin */ }
+        while (Date.now() - start < 50) {   }
         renameSync(tmp, destDir)
       }
       return { ok: true, id: skinId, repairedFiles: item.files.length }
     } finally {
       try {
         if (existsSync(tmp)) rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
-      } catch { /* best effort */ }
+      } catch {   }
     }
   } catch (err) {
     return { ok: false, id: skinId, error: err instanceof Error ? err.message : String(err) }

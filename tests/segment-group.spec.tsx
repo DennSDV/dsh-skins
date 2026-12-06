@@ -9,9 +9,6 @@ import { SegmentGroup, type SegmentOption } from '../src/client/SegmentGroup.tsx
 
 ;((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT) = true
 
-// jsdom lays nothing out, so the measurement has to read something: every
-// button is given a 48x26 box and a slot 50px wide, which is what the real
-// control gives two options in one row.
 function stubLayout(): void {
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
     configurable: true,
@@ -50,7 +47,6 @@ afterEach(() => {
   act(() => { root.unmount() })
 })
 
-/** The control as its owner renders it: the pressed option is state. */
 function Host(): ReactNode {
   const [active, setActive] = useState('light')
   const options: SegmentOption[] = [
