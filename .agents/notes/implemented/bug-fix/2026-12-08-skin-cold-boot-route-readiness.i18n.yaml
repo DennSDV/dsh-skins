@@ -1,0 +1,5 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. After editing either side, update the other
+# and re-record with git hash-object.
+2026-12-08-skin-cold-boot-route-readiness.md: 3011e188146b5eeb6cfeee02a915c6c7300ec8fb
+2026-12-08-skin-cold-boot-route-readiness.zh.md: a8e9e0b6e6ea797014900c68d4cba8fbe80ff8ea

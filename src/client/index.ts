@@ -38,7 +38,7 @@ export { bootSkinRuntime } from './runtime/boot.ts'
 
 export const NS = 'skinCenter'
 
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     skinCenter: SkinCenterKey
   }

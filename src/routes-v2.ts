@@ -22,6 +22,8 @@ import { SKIN_CENTER_V2_PREFIX } from './core/api-prefix.ts'
 
 export { SKIN_CENTER_V2_PREFIX }
 
+export type SkinCenterWebRoute = WebRoute & { auth: 'anonymous' }
+
 const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -143,7 +145,7 @@ function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalo
   res.end(body)
 }
 
-export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): WebRoute[] {
+export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): SkinCenterWebRoute[] {
   const loadCatalog = deps.loadCatalog ?? (() => loadSkinCatalog())
   const transformCss = deps.transformCss ?? defaultSkinCssTransform
   const activeStatePath = deps.activeStatePath ?? defaultActiveStatePath()

@@ -36,9 +36,17 @@ interface Harness {
   errorMessages(): string[]
 }
 
-function harness(options: { failTimes: number; retryDelaysMs?: readonly number[] }): Harness {
+function harness(options: {
+  failTimes: number
+  retryDelaysMs?: readonly number[]
+  catalogFailures?: number
+  activeFailures?: number
+  bootRetryDelaysMs?: readonly number[]
+}): Harness {
   const loadCalls: string[] = []
   let remainingFailures = options.failTimes
+  let remainingCatalogFailures = options.catalogFailures ?? 0
+  let remainingActiveFailures = options.activeFailures ?? 0
   const loadStylesheet = async (href: string): Promise<void> => {
     loadCalls.push(href)
     if (href.endsWith(`/skins/${PERSISTED}/stylesheet`) && remainingFailures > 0) {
@@ -50,9 +58,19 @@ function harness(options: { failTimes: number; retryDelaysMs?: readonly number[]
     const url = String(input)
     if (init?.method === 'POST') return jsonResponse({ ok: true })
     if (url.endsWith('/catalog')) {
+      if (remainingCatalogFailures > 0) {
+        remainingCatalogFailures -= 1
+        return new Response('', { status: 401 })
+      }
       return jsonResponse({ ok: true, skins: [catalogSkin(PERSISTED), catalogSkin(DEFAULT_SKIN)], diagnostics: [] })
     }
-    if (url.endsWith('/active')) return jsonResponse({ ok: true, active: PERSISTED })
+    if (url.endsWith('/active')) {
+      if (remainingActiveFailures > 0) {
+        remainingActiveFailures -= 1
+        return new Response('', { status: 401 })
+      }
+      return jsonResponse({ ok: true, active: PERSISTED })
+    }
     return new Response('{}', { status: 404 })
   }) as unknown as typeof fetch
   const store = bootSkinRuntime({
@@ -60,6 +78,7 @@ function harness(options: { failTimes: number; retryDelaysMs?: readonly number[]
     fetchImpl,
     loadStylesheet,
     adoptRetryDelaysMs: options.retryDelaysMs ?? DEFAULT_ADOPT_RETRY_DELAYS_MS,
+    bootRetryDelaysMs: options.bootRetryDelaysMs ?? [250, 500],
   })
   const errorMessages = (): string[] => errorSpy.mock.calls.map((call) => String(call[0]))
   return { store, loadCalls, errorMessages }
@@ -160,5 +179,60 @@ describe('cold-start boot adopt retries (issue #2085)', () => {
 
     // Then no further attempt is made for the persisted skin.
     expect(persistedLoads(h)).toHaveLength(before)
+  })
+})
+
+describe('cold-start route readiness (issue #115)', () => {
+  it('waits for the catalog route instead of falling back on the first 401', async () => {
+    // Given a cold start whose catalog route is not mounted for two attempts
+    const h = harness({ failTimes: 0, catalogFailures: 2, bootRetryDelaysMs: [250, 500] })
+    await flushMicrotasks()
+
+    expect(h.store.catalog()).toBeNull()
+    expect(h.store.controller.active).toBeNull()
+    expect(h.errorMessages().some((m) => m.includes('boot state stays unavailable'))).toBe(false)
+
+    // When the route mounts and the backoffs elapse
+    await vi.advanceTimersByTimeAsync(250)
+    await vi.advanceTimersByTimeAsync(500)
+    await flushMicrotasks()
+
+    // Then the persisted skin is adopted without a reload
+    expect(h.store.catalog()?.map((skin) => skin.manifest.id)).toContain(PERSISTED)
+    expect(h.store.controller.active).toBe(PERSISTED)
+    expect(document.documentElement.getAttribute('data-dsh-skin')).toBe(PERSISTED)
+    h.store.shutdown()
+  })
+
+  it('retries a 401 from the active route after the catalog is already available', async () => {
+    // Given a catalog route that is ready while the active route is still behind the auth gate
+    const h = harness({ failTimes: 0, activeFailures: 1, bootRetryDelaysMs: [250] })
+    await flushMicrotasks()
+    expect(h.store.controller.active).toBeNull()
+
+    // When the active route mounts
+    await vi.advanceTimersByTimeAsync(250)
+    await flushMicrotasks()
+
+    // Then the persisted selection is applied
+    expect(h.store.controller.active).toBe(PERSISTED)
+    h.store.shutdown()
+  })
+
+  it('stops after the bounded boot window and reports the failure', async () => {
+    // Given a route that never becomes available
+    const h = harness({ failTimes: 0, catalogFailures: 99, bootRetryDelaysMs: [250, 500] })
+    await flushMicrotasks()
+
+    // When the bounded boot window elapses
+    await vi.advanceTimersByTimeAsync(250)
+    await vi.advanceTimersByTimeAsync(500)
+    await flushMicrotasks()
+
+    // Then the page stays stock and the failure is visible instead of silent
+    expect(h.store.controller.active).toBeNull()
+    expect(document.documentElement.hasAttribute('data-dsh-skin')).toBe(false)
+    expect(h.errorMessages().some((m) => m.includes('boot state stays unavailable'))).toBe(true)
+    h.store.shutdown()
   })
 })

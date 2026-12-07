@@ -53,12 +53,14 @@ export interface SkinRuntimeStore {
 }
 
 export const DEFAULT_ADOPT_RETRY_DELAYS_MS: readonly number[] = [1000, 3000, 6000]
+export const DEFAULT_BOOT_RETRY_DELAYS_MS: readonly number[] = [250, 500, 1000, 2000, 4000, 6000, 8000, 8000]
 
 export interface BootOptions {
   doc?: Document
   apiBase?: string
   fetchImpl?: typeof fetch
   adoptRetryDelaysMs?: readonly number[]
+  bootRetryDelaysMs?: readonly number[]
   loadStylesheet?: (href: string) => Promise<void>
   suppressSkin?: () => boolean
   suppressComposerFrost?: () => boolean
@@ -149,6 +151,7 @@ export function bootSkinRuntime(options: BootOptions = {}): SkinRuntimeStore {
   const DEFAULT_SKIN_ID = 'blue-fantasy'
 
   const retryDelays = options.adoptRetryDelaysMs ?? DEFAULT_ADOPT_RETRY_DELAYS_MS
+  const bootRetryDelays = options.bootRetryDelaysMs ?? DEFAULT_BOOT_RETRY_DELAYS_MS
   let disposed = false
   const retryTimers = new Set<number>()
 
@@ -176,15 +179,38 @@ export function bootSkinRuntime(options: BootOptions = {}): SkinRuntimeStore {
     await controller.adopt(null, null)
   }
 
+  async function readBootState(): Promise<{ active: string | null }> {
+    await refreshCatalog()
+    let active = doc.documentElement?.getAttribute('data-dsh-skin') || null
+    if (!active) {
+      const res = await fetchImpl(`${apiBase}/active`)
+      if (!res.ok) throw new Error(`active fetch -> ${res.status}`)
+      const payload = (await res.json()) as { ok: boolean; active?: string | null }
+      active = payload.ok && typeof payload.active === 'string' ? payload.active : null
+    }
+    return { active }
+  }
+
+  async function readBootStateWithRetry(): Promise<{ active: string | null } | undefined> {
+    let lastError: unknown
+    for (let attempt = 0; attempt <= bootRetryDelays.length; attempt += 1) {
+      if (disposed) return undefined
+      try {
+        return await readBootState()
+      } catch (error) {
+        lastError = error
+        if (attempt === bootRetryDelays.length || disposed) break
+        await waitForRetry(bootRetryDelays[attempt]!)
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError))
+  }
+
   void (async () => {
     try {
-      await refreshCatalog()
-      let active = doc.documentElement?.getAttribute('data-dsh-skin') || null
-      if (!active) {
-        const res = await fetchImpl(`${apiBase}/active`)
-        const payload = (await res.json()) as { ok: boolean; active?: string | null }
-        active = payload.ok && typeof payload.active === 'string' ? payload.active : null
-      }
+      const state = await readBootStateWithRetry()
+      if (state === undefined) return
+      const active = state.active
       if (active === null) return
       const entry = store.find(active)
       if (entry === null) {
@@ -197,7 +223,9 @@ export function bootSkinRuntime(options: BootOptions = {}): SkinRuntimeStore {
         return
       }
       await adoptPersistedWithRetry(active, entry as ControllerSkinEntry)
-    } catch {
+    } catch (error) {
+      if (disposed) return
+      console.error('[skin-center] boot state stays unavailable after bounded retries; keeping the official default', error)
       await controller.adopt(null, null).catch(() => {})
     }
   })()

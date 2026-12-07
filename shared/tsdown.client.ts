@@ -134,7 +134,7 @@ function clientLibraryConfig(
 }
 
 function clientConfig(id: string, entry: string, extraPlugins: ReadonlyArray<NonNullable<UserConfig['plugins']>> = []): UserConfig {
-  const stylesheets = new Map<string, { readonly fileId: string; readonly css: string }>()
+  const stylesheets = new Map<string, { readonly fileId: string; readonly css: string; readonly tagId: string }>()
   return {
     name: `${id}/client`,
     entry: { client: entry },
@@ -199,9 +199,24 @@ function clientConfig(id: string, entry: string, extraPlugins: ReadonlyArray<Non
         for (const [local, exp] of Object.entries(cssExports ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
           classMap[local] = exp.name
         }
-        stylesheets.set(virtualId, { fileId, css: code.toString() })
+        const css = code.toString()
+        const tagId = `${id}/${fileId}`
+        stylesheets.set(virtualId, { fileId, css, tagId })
         return {
-          code: `export default ${JSON.stringify(classMap)};`,
+          // Legacy loaders ignore module metadata, so install the style here;
+          // metadata consumers remove it before DocumentStyles takes ownership.
+          code: [
+            `const css = ${JSON.stringify(css)};`,
+            `const tagId = ${JSON.stringify(tagId)};`,
+            'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
+            '  const tag = document.createElement(\'style\');',
+            `  tag.dataset.plugin = ${JSON.stringify(id)};`,
+            '  tag.dataset.pluginCss = tagId;',
+            '  tag.textContent = css;',
+            '  document.head.appendChild(tag);',
+            '}',
+            `export default ${JSON.stringify(classMap)};`,
+          ].join('\n'),
           moduleSideEffects: 'no-treeshake' as const,
         }
       },
@@ -214,14 +229,14 @@ function clientConfig(id: string, entry: string, extraPlugins: ReadonlyArray<Non
       footer: (chunk) => {
         if (!chunk.isEntry) return ''
         const chunkModuleIds = new Set(chunk.moduleIds.length > 0 ? chunk.moduleIds : Object.keys(chunk.modules ?? {}))
-        const collected: Array<{ readonly fileId: string; readonly css: string }> = []
+        const collected: Array<{ readonly fileId: string; readonly css: string; readonly tagId: string }> = []
         for (const [virtualId, entry] of stylesheets) {
           if (chunkModuleIds.has(virtualId)) collected.push(entry)
         }
         collected.sort((a, b) => (a.fileId < b.fileId ? -1 : a.fileId > b.fileId ? 1 : 0))
         if (collected.length === 0) return 'return module.exports; } });'
         const entries = collected
-          .map(({ fileId, css }) => `${JSON.stringify(fileId)}: { text: () => ${JSON.stringify(css)} }`)
+          .map(({ fileId, css, tagId }) => `${JSON.stringify(fileId)}: { text: () => { document.querySelector('style[data-plugin-css=' + JSON.stringify(${JSON.stringify(tagId)}) + ']')?.remove(); return ${JSON.stringify(css)}; } }`)
           .join(', ')
         return `return module.exports; }, meta: () => ({ stylesheets: { ${entries} } }) });`
       },

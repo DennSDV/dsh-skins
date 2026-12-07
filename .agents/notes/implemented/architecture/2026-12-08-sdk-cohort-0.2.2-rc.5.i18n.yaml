@@ -1,0 +1,5 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. After editing either side, update the other
+# and re-record with git hash-object.
+2026-12-08-sdk-cohort-0.2.2-rc.5.md: 13c72fe35c59b6ea4a9c2e70501a976c6e595732
+2026-12-08-sdk-cohort-0.2.2-rc.5.zh.md: a52f8db3ec2bc327e29d73159cb8e4f0cacd780f
