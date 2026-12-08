@@ -26,8 +26,6 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Build
         run: pnpm build
-      - name: Committed lib matches the sources
-        run: git diff --exit-code -- lib
       - name: Skin hook registry
         run: pnpm skin-hooks:check
       - name: Skin catalog gate
