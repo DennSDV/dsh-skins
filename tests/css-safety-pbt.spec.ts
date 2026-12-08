@@ -84,4 +84,20 @@ describe('skin CSS safety properties (P0 counterexamples & linear complexity)', 
     const elapsedMs = performance.now() - t0
     expect(elapsedMs).toBeLessThan(800)
   })
+
+  it('blocks image-set remote URLs disguised between quoted comment tokens or hex-escaped function names without false positives inside strings', () => {
+    const bypassCases = [
+      '.a { content: "/*"; background: image-set("https://evil.example/leak.png" 1x); content: "*/"; }',
+      ".a { content: '/*'; background: -webkit-image-set('https://evil.example/leak.png' 1x); content: '*/'; }",
+      '.a { background: \\69 mage-set("https://evil.example/hex.png" 1x); }',
+      '.a { background: image-set/*comment*/("https://evil.example/cmt.png" 1x); }',
+      '.a { background: image-set(/*"*/ "https://evil.example/in.png" 1x); }',
+    ]
+    for (const css of bypassCases) {
+      expect(() => transformSkinCss(css, { skinId: 'bypass-check' })).toThrow(SkinCssSafetyError)
+    }
+    const benign = '.a { content: "image-set(\\"https://doc.example/text.png\\")"; background: image-set("assets/bg.avif" type("image/avif"), "assets/bg.png" 1x); }'
+    const ok = transformSkinCss(benign, { skinId: 'benign-check' })
+    expect(ok.code).toContain('assets/bg.avif')
+  })
 })

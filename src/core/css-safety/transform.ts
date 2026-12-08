@@ -141,7 +141,31 @@ function hasBareRootSelector(selectorText: string): boolean {
 }
 
 function withoutCssComments(value: string): string {
-  return value.replace(/\/\*[\s\S]*?\*\//g, '')
+  let out = ''
+  let i = 0
+  while (i < value.length) {
+    const ch = value[i]
+    if (ch === '"' || ch === "'") {
+      const quote = ch
+      let j = i + 1
+      while (j < value.length) {
+        if (value[j] === '\\') { j += 2; continue }
+        if (value[j] === quote) { j += 1; break }
+        j += 1
+      }
+      out += value.slice(i, j)
+      i = j
+      continue
+    }
+    if (ch === '/' && value[i + 1] === '*') {
+      const end = value.indexOf('*/', i + 2)
+      i = end === -1 ? value.length : end + 2
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
 }
 
 function rootBodyTokens(block: string): RootBodyToken[] {
@@ -198,33 +222,108 @@ function checkUrl(raw: string, context: string, violations: string[], warnings: 
   }
 }
 
+function isCssIdentChar(code: number): boolean {
+  return (code >= 0x30 && code <= 0x39)
+    || (code >= 0x41 && code <= 0x5a)
+    || (code >= 0x61 && code <= 0x7a)
+    || code === 0x2d
+    || code === 0x5f
+    || code >= 0x80
+}
+
+function readCssQuotedStringEnd(css: string, start: number): number {
+  const quote = css[start]
+  let j = start + 1
+  while (j < css.length) {
+    if (css[j] === '\\') { j += 2; continue }
+    if (css[j] === quote) return j
+    j += 1
+  }
+  return css.length
+}
+
+function skipCssWsAndComments(css: string, start: number): number {
+  let i = start
+  while (i < css.length) {
+    const ch = css[i]
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f') {
+      i += 1
+      continue
+    }
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2)
+      i = end === -1 ? css.length : end + 2
+      continue
+    }
+    break
+  }
+  return i
+}
+
 // lightningcss does not invoke the Url visitor for bare string candidates in image-set("...").
 function scanImageSetStrings(css: string, filename: string, violations: string[], warnings: string[]): void {
-  const cleaned = withoutCssComments(css)
-  const re = /(?:^|[^a-zA-Z0-9_-])(?:-webkit-)?image-set\s*\(/gi
-  let match: RegExpExecArray | null
-  while ((match = re.exec(cleaned)) !== null) {
-    let i = match.index + match[0].length
-    let depth = 1
-    while (i < cleaned.length && depth > 0) {
-      const ch = cleaned[i]
-      if (ch === '"' || ch === "'") {
-        const quote = ch
-        let j = i + 1
-        while (j < cleaned.length) {
-          if (cleaned[j] === '\\') { j += 2; continue }
-          if (cleaned[j] === quote) break
-          j += 1
+  let i = 0
+  while (i < css.length) {
+    const ch = css[i]
+    if (ch === '"' || ch === "'") {
+      i = readCssQuotedStringEnd(css, i) + 1
+      continue
+    }
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2)
+      i = end === -1 ? css.length : end + 2
+      continue
+    }
+    const code = css.charCodeAt(i)
+    if (!isCssIdentChar(code) && ch !== '\\') {
+      i += 1
+      continue
+    }
+    const identStart = i
+    while (i < css.length) {
+      const cur = css[i]
+      if (cur === '\\') {
+        i += 1
+        let hexCount = 0
+        while (i < css.length && hexCount < 6 && /[0-9a-fA-F]/.test(css[i] ?? '')) {
+          i += 1
+          hexCount += 1
         }
-        const literal = unescapeCssString(cleaned.slice(i + 1, j))
-        if (depth === 1) {
-          checkUrl(literal, filename, violations, warnings)
+        if (hexCount > 0) {
+          if (css[i] === '\r' && css[i + 1] === '\n') i += 2
+          else if (css[i] === ' ' || css[i] === '\t' || css[i] === '\n' || css[i] === '\r' || css[i] === '\f') i += 1
+        } else if (i < css.length) {
+          i += 1
         }
-        i = j + 1
         continue
       }
-      if (ch === '(') depth += 1
-      else if (ch === ')') depth -= 1
+      if (!isCssIdentChar(css.charCodeAt(i))) break
+      i += 1
+    }
+    const ident = unescapeCssString(css.slice(identStart, i)).toLowerCase()
+    if (ident !== 'image-set' && ident !== '-webkit-image-set') continue
+    const openIdx = skipCssWsAndComments(css, i)
+    if (css[openIdx] !== '(') continue
+    i = openIdx + 1
+    let depth = 1
+    while (i < css.length && depth > 0) {
+      const inner = css[i]
+      if (inner === '/' && css[i + 1] === '*') {
+        const end = css.indexOf('*/', i + 2)
+        i = end === -1 ? css.length : end + 2
+        continue
+      }
+      if (inner === '"' || inner === "'") {
+        const endQuote = readCssQuotedStringEnd(css, i)
+        if (depth === 1) {
+          const literal = unescapeCssString(css.slice(i + 1, endQuote))
+          checkUrl(literal, filename, violations, warnings)
+        }
+        i = endQuote + 1
+        continue
+      }
+      if (inner === '(') depth += 1
+      else if (inner === ')') depth -= 1
       i += 1
     }
   }
