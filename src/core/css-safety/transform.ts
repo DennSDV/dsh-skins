@@ -13,29 +13,41 @@ interface RuleSpan {
   openBrace: number
 }
 
-function locToOffset(source: string, line: number, column: number): number {
+function buildLineStarts(source: string): number[] {
+  const starts = [0]
   let offset = 0
-  let currentLine = 0
-  while (currentLine < line) {
+  for (;;) {
     const next = source.indexOf('\n', offset)
-    if (next === -1) return source.length
+    if (next === -1) break
     offset = next + 1
-    currentLine += 1
+    starts.push(offset)
   }
-  return offset + column - 1
+  return starts
+}
+
+function locToOffset(lineStarts: readonly number[], sourceLength: number, line: number, column: number): number {
+  if (line >= lineStarts.length) return sourceLength
+  return lineStarts[line]! + column - 1
 }
 
 function findOpenBrace(source: string, start: number): number {
   let parens = 0
   let brackets = 0
   let quote: string | null = null
+  let inComment = false
   for (let i = start; i < source.length; i += 1) {
     const ch = source[i]
+    const next = source[i + 1]
+    if (inComment) {
+      if (ch === '*' && next === '/') { inComment = false; i += 1 }
+      continue
+    }
     if (quote !== null) {
       if (ch === '\\') i += 1
       else if (ch === quote) quote = null
       continue
     }
+    if (ch === '/' && next === '*') { inComment = true; i += 1; continue }
     if (ch === '"' || ch === "'") { quote = ch; continue }
     if (ch === '(') parens += 1
     else if (ch === ')') parens -= 1
@@ -52,28 +64,32 @@ function splitSelectors(selectorText: string): string[] {
   let parens = 0
   let brackets = 0
   let quote: string | null = null
-  let current = ''
+  let inComment = false
+  let segStart = 0
   for (let i = 0; i < selectorText.length; i += 1) {
     const ch = selectorText[i]
+    const next = selectorText[i + 1]
+    if (inComment) {
+      if (ch === '*' && next === '/') { inComment = false; i += 1 }
+      continue
+    }
     if (quote !== null) {
-      current += ch
-      if (ch === '\\') { current += selectorText[i + 1] ?? ''; i += 1 }
+      if (ch === '\\') i += 1
       else if (ch === quote) quote = null
       continue
     }
-    if (ch === '"' || ch === "'") { quote = ch; current += ch; continue }
+    if (ch === '/' && next === '*') { inComment = true; i += 1; continue }
+    if (ch === '"' || ch === "'") { quote = ch; continue }
     if (ch === '(') parens += 1
     else if (ch === ')') parens -= 1
     else if (ch === '[') brackets += 1
     else if (ch === ']') brackets -= 1
     if (ch === ',' && parens === 0 && brackets === 0) {
-      parts.push(current)
-      current = ''
-      continue
+      parts.push(selectorText.slice(segStart, i))
+      segStart = i + 1
     }
-    current += ch
   }
-  parts.push(current)
+  parts.push(selectorText.slice(segStart))
   return parts
 }
 
@@ -151,18 +167,66 @@ function bodyCloneProperty(line: string): string | null {
   return /^background-(color|image)\s*:/.test(line) ? line : null
 }
 
+function unescapeCssString(raw: string): string {
+  return raw.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([\s\S])/g, (_m, hex: string | undefined, ch: string | undefined) => {
+    if (hex !== undefined) {
+      const cp = Number.parseInt(hex, 16)
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''
+    }
+    return ch ?? ''
+  })
+}
+
 function checkUrl(raw: string, context: string, violations: string[], warnings: string[]): void {
-  const url = raw.trim().replace(/^["']|["']$/g, '')
-  if (/^https?:\/\//i.test(url)) {
+  const url = raw.trim().replace(/^["']|["']$/g, '').trim()
+  const normalized = url.replace(/[\u0000-\u001f\u007f]/g, '')
+  if (/^https?:\/\//i.test(normalized)) {
     violations.push(`${context}: remote URL "${url}" is not allowed; ship the asset in the skin directory`)
-  } else if (url.startsWith('//')) {
+  } else if (normalized.startsWith('//')) {
     violations.push(`${context}: protocol-relative URL "${url}" is not allowed`)
-  } else if (url.startsWith('/')) {
-    violations.push(`${context}: absolute path "${url}" escapes the skin directory`)
-  } else if (/^(?:\.\.\/)/.test(url)) {
-    violations.push(`${context}: path "${url}" escapes the skin directory`)
-  } else if (/^data:/i.test(url)) {
+  } else if (/^data:/i.test(normalized)) {
     warnings.push(`${context}: inline data: URL — prefer a file under assets/`)
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(normalized)) {
+    violations.push(`${context}: URL scheme "${url}" is not allowed; ship the asset in the skin directory`)
+  } else if (normalized.startsWith('/') || normalized.includes('\\')) {
+    violations.push(`${context}: absolute path "${url}" escapes the skin directory`)
+  } else {
+    const pathPart = normalized.split(/[?#]/, 1)[0] ?? ''
+    if (pathPart.split('/').some((seg) => seg === '..')) {
+      violations.push(`${context}: path "${url}" escapes the skin directory`)
+    }
+  }
+}
+
+// lightningcss does not invoke the Url visitor for bare string candidates in image-set("...").
+function scanImageSetStrings(css: string, filename: string, violations: string[], warnings: string[]): void {
+  const cleaned = withoutCssComments(css)
+  const re = /(?:^|[^a-zA-Z0-9_-])(?:-webkit-)?image-set\s*\(/gi
+  let match: RegExpExecArray | null
+  while ((match = re.exec(cleaned)) !== null) {
+    let i = match.index + match[0].length
+    let depth = 1
+    while (i < cleaned.length && depth > 0) {
+      const ch = cleaned[i]
+      if (ch === '"' || ch === "'") {
+        const quote = ch
+        let j = i + 1
+        while (j < cleaned.length) {
+          if (cleaned[j] === '\\') { j += 2; continue }
+          if (cleaned[j] === quote) break
+          j += 1
+        }
+        const literal = unescapeCssString(cleaned.slice(i + 1, j))
+        if (depth === 1) {
+          checkUrl(literal, filename, violations, warnings)
+        }
+        i = j + 1
+        continue
+      }
+      if (ch === '(') depth += 1
+      else if (ch === ')') depth -= 1
+      i += 1
+    }
   }
 }
 
@@ -178,6 +242,10 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
   const warnings: string[] = []
   const spans: RuleSpan[] = []
   const defined: Set<string> = new Set()
+  const lineStarts = buildLineStarts(css)
+  if (/["\\\]\r\n]/.test(skinId)) {
+    violations.push(`${filename}: invalid skinId "${skinId}"`)
+  }
 
   transform({
     filename,
@@ -197,7 +265,7 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
         style(rule) {
           const loc = rule.value.loc
           if (loc) {
-            const start = locToOffset(css, loc.line, loc.column)
+            const start = locToOffset(lineStarts, css.length, loc.line, loc.column)
             const openBrace = findOpenBrace(css, start)
             if (openBrace !== -1) spans.push({ start, openBrace })
           }
@@ -224,6 +292,8 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
     },
   })
 
+  scanImageSetStrings(css, filename, violations, warnings)
+
   if (violations.length > 0) {
     throw new SkinCssSafetyError(
       `skin CSS violates the whitelist:\n - ${violations.join('\n - ')}`,
@@ -233,43 +303,44 @@ export function transformSkinCss(css: string, options: SkinCssTransformOptions):
 
   const sorted = [...spans].sort((a, b) => a.start - b.start)
   const scope = `html[data-dsh-skin="${skinId}"]`
-  let out = ''
+  const chunks: string[] = []
   let cursor = 0
   for (const span of sorted) {
+    // Nested CSS style rules fall inside their enclosing rule block, which is already scoped.
+    if (span.start < cursor) continue
     const selectorText = css.slice(span.start, span.openBrace)
     const close = findCloseBrace(css, span.openBrace)
-    out += css.slice(cursor, span.start)
+    chunks.push(css.slice(cursor, span.start))
     const scoped = scopeSelectorList(selectorText, skinId)
     const block = close === -1 ? css.slice(span.openBrace) : css.slice(span.openBrace, close + 1)
-    out += scoped + block
-    if (close !== -1 && hasBareRootSelector(selectorText)) {
+    chunks.push(scoped, block)
+    const bareRoot = close !== -1 && hasBareRootSelector(selectorText)
+    if (bareRoot) {
       const tokens = rootBodyTokens(block)
       if (tokens.length > 0) {
-        out += `\n${scope} {\n  ${tokens.map(({ name, important }) => `${name}: initial${important ? ' !important' : ''};`).join('\n  ')}\n}\n`
+        chunks.push(`\n${scope} {\n  ${tokens.map(({ name, important }) => `${name}: initial${important ? ' !important' : ''};`).join('\n  ')}\n}\n`)
       }
-    }
-    if (hasBareRootSelector(selectorText) && close !== -1) {
       const body = css.slice(span.openBrace + 1, close)
       const props = withoutCssComments(body)
         .split('\n')
         .map((line) => bodyCloneProperty(line.trim()))
         .filter((line): line is string => line !== null)
       if (props.length > 0) {
-        out += `\n${scope} body {\n  ${props.join('\n  ')}\n}\n`
+        chunks.push(`\n${scope} body {\n  ${props.join('\n  ')}\n}\n`)
       }
     }
     cursor = close === -1 ? span.openBrace : close + 1
   }
-  out += css.slice(cursor)
-  out += `\n${scope} [id="root"] { background: transparent; }\n`
-  out += `\n${scope} body { --shiki-background: var(--dsw-alias-markdown-code-block); }\n`
+  chunks.push(css.slice(cursor))
+  chunks.push(`\n${scope} [id="root"] { background: transparent; }\n`)
+  chunks.push(`\n${scope} body { --shiki-background: var(--dsw-alias-markdown-code-block); }\n`)
   if (options.deriveFallbacks === true) {
     const fallbacks = [...deriveFallbackTokens(defined), ...derivePrimaryActionFallbacks(defined)]
     if (fallbacks.length > 0) {
-      out += `\n${scope} body {\n  ${fallbacks.join('\n  ')}\n}\n`
+      chunks.push(`\n${scope} body {\n  ${fallbacks.join('\n  ')}\n}\n`)
     }
   }
-  return { code: out, warnings }
+  return { code: chunks.join(''), warnings }
 }
 
 function findCloseBrace(css: string, openBrace: number): number {

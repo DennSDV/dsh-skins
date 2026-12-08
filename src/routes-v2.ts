@@ -64,24 +64,91 @@ function sendCss(res: ServerResponse, status: number, code: string): void {
   res.end(code)
 }
 
+interface CachedStylesheet {
+  readonly mtimeMs: number
+  readonly size: number
+  readonly skinId: string
+  readonly deriveFallbacks: boolean
+  readonly code: string
+}
+
+const STYLESHEET_CACHE_MAX = 64
+
+function getCachedStylesheet(
+  cache: Map<string, CachedStylesheet>,
+  key: string,
+  mtimeMs: number,
+  size: number,
+  skinId: string,
+  deriveFallbacks: boolean,
+): string | undefined {
+  const hit = cache.get(key)
+  if (
+    hit === undefined
+    || hit.mtimeMs !== mtimeMs
+    || hit.size !== size
+    || hit.skinId !== skinId
+    || hit.deriveFallbacks !== deriveFallbacks
+  ) {
+    return undefined
+  }
+  cache.delete(key)
+  cache.set(key, hit)
+  return hit.code
+}
+
+function setCachedStylesheet(cache: Map<string, CachedStylesheet>, key: string, entry: CachedStylesheet): void {
+  if (cache.has(key)) cache.delete(key)
+  else if (cache.size >= STYLESHEET_CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.set(key, entry)
+}
+
 async function serveStylesheet(
   res: ServerResponse,
   entry: SkinCatalogEntry,
   relPath: string,
   filename: string,
   transformCss: (css: string, options: SkinCssTransformOptions) => Promise<SkinCssTransformResult>,
+  cache?: Map<string, CachedStylesheet>,
 ): Promise<void> {
   const abs = resolveInsideSkin(entry, relPath)
-  if (!abs || !existsSync(abs)) {
+  if (!abs) {
     writeJson(res, 404, { ok: false, error: 'stylesheet-not-found' })
     return
   }
+  let stat: ReturnType<typeof statSync>
+  try {
+    stat = statSync(abs)
+    if (!stat.isFile()) {
+      writeJson(res, 404, { ok: false, error: 'stylesheet-not-found' })
+      return
+    }
+  } catch {
+    writeJson(res, 404, { ok: false, error: 'stylesheet-not-found' })
+    return
+  }
+  const skinId = entry.manifest.id
+  const deriveFallbacks = filename === 'skin.css'
+  const cacheKey = `${abs}\0${skinId}\0${filename}`
+  if (cache !== undefined) {
+    const cached = getCachedStylesheet(cache, cacheKey, stat.mtimeMs, stat.size, skinId, deriveFallbacks)
+    if (cached !== undefined) {
+      sendCss(res, 200, cached)
+      return
+    }
+  }
   try {
     const { code } = await transformCss(readFileSync(abs, 'utf8'), {
-      skinId: entry.manifest.id,
+      skinId,
       filename,
-      deriveFallbacks: filename === 'skin.css',
+      deriveFallbacks,
     })
+    if (cache !== undefined) {
+      setCachedStylesheet(cache, cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, skinId, deriveFallbacks, code })
+    }
     sendCss(res, 200, code)
   } catch (error) {
     if (error instanceof SkinCssSafetyError) {
@@ -107,11 +174,21 @@ function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
 
 function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalogEntry, relPath: string): void {
   const abs = resolveInsideSkin(entry, relPath)
-  if (!abs || !existsSync(abs) || !statSync(abs).isFile()) {
+  if (!abs) {
     writeJson(res, 404, { ok: false, error: 'asset-not-found' })
     return
   }
-  const stat = statSync(abs)
+  let stat: ReturnType<typeof statSync>
+  try {
+    stat = statSync(abs)
+    if (!stat.isFile()) {
+      writeJson(res, 404, { ok: false, error: 'asset-not-found' })
+      return
+    }
+  } catch {
+    writeJson(res, 404, { ok: false, error: 'asset-not-found' })
+    return
+  }
   const etag = `W/"${stat.size.toString(16)}-${Math.round(stat.mtimeMs).toString(16)}"`
   if (ifNoneMatchMatches(req.headers['if-none-match'], etag)) {
     res.writeHead(304, { etag, 'cache-control': 'no-cache' })
@@ -148,6 +225,7 @@ function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalo
 export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): SkinCenterWebRoute[] {
   const loadCatalog = deps.loadCatalog ?? (() => loadSkinCatalog())
   const transformCss = deps.transformCss ?? defaultSkinCssTransform
+  const stylesheetCache = deps.transformCss === undefined ? new Map<string, CachedStylesheet>() : undefined
   const activeStatePath = deps.activeStatePath ?? defaultActiveStatePath()
   const shippedSet = (deps.shippedSkinIds ?? shippedSkinIds)()
 
@@ -313,7 +391,7 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): SkinCenterWebRo
       return
     }
     if (sub === 'stylesheet') {
-      await serveStylesheet(res, entry, entry.manifest.contributes.stylesheet, 'skin.css', transformCss)
+      await serveStylesheet(res, entry, entry.manifest.contributes.stylesheet, 'skin.css', transformCss, stylesheetCache)
       return
     }
     if (sub === 'patches') {
@@ -322,7 +400,7 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): SkinCenterWebRo
         writeJson(res, 404, { ok: false, error: 'no-patches' })
         return
       }
-      await serveStylesheet(res, entry, patches, 'patches.css', transformCss)
+      await serveStylesheet(res, entry, patches, 'patches.css', transformCss, stylesheetCache)
       return
     }
     if (sub === 'hooks.mjs') {

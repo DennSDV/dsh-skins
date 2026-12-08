@@ -26,12 +26,17 @@ function groupFor(token: string): FallbackGroup | null {
   return null
 }
 
+const CLASSIFIED_TOKENS: ReadonlyArray<{ readonly token: string; readonly group: FallbackGroup }> = OFFICIAL_TOKENS
+  .map((token) => {
+    const group = groupFor(token)
+    return group === null ? null : { token, group }
+  })
+  .filter((entry): entry is { readonly token: string; readonly group: FallbackGroup } => entry !== null)
+
 export function deriveFallbackTokens(defined: ReadonlySet<string>): string[] {
   const out: string[] = []
-  for (const token of OFFICIAL_TOKENS) {
+  for (const { token, group } of CLASSIFIED_TOKENS) {
     if (defined.has(token)) continue
-    const group = groupFor(token)
-    if (group === null) continue
     const anchor = group.anchors.find((candidate) => defined.has(candidate))
     if (anchor === undefined) continue
     out.push(`${token}: color-mix(in srgb, var(${anchor}) ${group.alpha}%, transparent);`)

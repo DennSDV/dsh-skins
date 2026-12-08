@@ -1,5 +1,5 @@
 
-import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -256,6 +256,16 @@ export function resolveInsideSkin(entry: SkinCatalogEntry, relPath: string): str
   const root = resolvePath(entry.dir)
   const rootWithSep = root.endsWith(sep) ? root : root + sep
   if (abs !== root && !abs.startsWith(rootWithSep)) return null
+  if (existsSync(abs)) {
+    try {
+      const realRoot = realpathSync(root)
+      const realAbs = realpathSync(abs)
+      const realRootWithSep = realRoot.endsWith(sep) ? realRoot : realRoot + sep
+      if (realAbs !== realRoot && !realAbs.startsWith(realRootWithSep)) return null
+    } catch {
+      return null
+    }
+  }
   return abs
 }
 
