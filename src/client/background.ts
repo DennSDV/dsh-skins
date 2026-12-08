@@ -6,33 +6,13 @@ import {
 
 export const SKIN_BACKGROUND_NS = 'skin-background'
 
-export const OPACITY_FIELD = 'backgroundOpacity'
-
-export const BLUR_EMPTY_FIELD = 'backgroundBlurEmpty'
-
-export const BLUR_CONTENT_FIELD = 'backgroundBlurContent'
-
-export const INPUT_CARD_BLUR_FIELD = 'inputCardBlur'
-
 export const SCRIM_VAR = '--dsw-skin-scrim'
 
-export const BUBBLE_OPACITY_FIELD = 'bubbleOpacity'
-
 export const BUBBLE_ALPHA_VAR = '--dsh-skin-bubble-alpha'
-
-export const BUBBLE_BLUR_FIELD = 'bubbleBlur'
 
 export const BUBBLE_BLUR_VAR = '--dsh-skin-bubble-blur'
 
 export const INPUT_CARD_BLUR_VAR = '--dsh-input-card-blur'
-
-export const DEFAULT_OPACITY = SKIN_BACKGROUND_DEFAULTS.backgroundOpacity
-
-export const DEFAULT_BUBBLE_OPACITY = SKIN_BACKGROUND_DEFAULTS.bubbleOpacity
-
-export const DEFAULT_BUBBLE_BLUR = SKIN_BACKGROUND_DEFAULTS.bubbleBlur
-
-export const DEFAULT_BLUR = SKIN_BACKGROUND_DEFAULTS.backgroundBlurEmpty
 
 export interface SkinBackgroundHandle {
   enabled(): boolean
