@@ -40,12 +40,14 @@
   },
   "packageManager": "pnpm@11.24.0",
   "scripts": {
-    "build": "tsdown",
-    "prepare": "tsdown",
+    "build": "node scripts/materialize-licenses.mjs && tsdown",
+    "prepare": "node scripts/materialize-licenses.mjs && tsdown",
     "watch": "tsdown --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "skin-center:check": "node scripts/skin-center-catalog-check.cjs --check",
+    "licenses:sync": "node scripts/materialize-licenses.mjs",
+    "licenses:check": "node scripts/materialize-licenses.mjs --check",
+    "skin-center:check": "node scripts/materialize-licenses.mjs --check && node scripts/skin-center-catalog-check.cjs --check",
     "skin-hooks:check": "node scripts/skin-hooks-registry.mjs --check",
     "skin-hooks:write": "node scripts/skin-hooks-registry.mjs"
   },
