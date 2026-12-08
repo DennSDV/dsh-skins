@@ -1,13 +1,26 @@
 
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, resolve as resolvePath, sep } from 'node:path'
 
 import { REVIEWED_SKIN_HOOKS } from './reviewed-hooks.generated.ts'
 
 export const MARKET_PROVENANCE_FILENAME = 'dsh-market.provenance.json'
 
 export const MARKET_PROVENANCE_SOURCE = 'https://dsh-market.com'
+
+function resolveSafeProvenancePath(dir: string, rel: string): string | null {
+  if (rel === '' || rel.startsWith('/') || rel.includes('\\') || rel.includes(':')) return null
+  for (let i = 0; i < rel.length; i += 1) {
+    if (rel.charCodeAt(i) < 0x20) return null
+  }
+  const segments = rel.split('/')
+  if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) return null
+  const root = resolvePath(dir)
+  const abs = resolvePath(root, ...segments)
+  const rootWithSep = root.endsWith(sep) ? root : root + sep
+  return abs.startsWith(rootWithSep) ? abs : null
+}
 
 function sha256Hex(abs: string): string | null {
   try {
@@ -33,9 +46,11 @@ export function verifyMarketProvenance(dir: string, skinId: string, hooksEntry: 
   if (typeof files !== 'object' || files === null) return false
   const hashes = files as Record<string, unknown>
   for (const rel of ['skin.json', hooksEntry]) {
+    const abs = resolveSafeProvenancePath(dir, rel)
+    if (abs === null) return false
     const expected = hashes[rel]
     if (typeof expected !== 'string' || !/^[0-9a-f]{64}$/.test(expected)) return false
-    const actual = sha256Hex(join(dir, ...rel.split('/')))
+    const actual = sha256Hex(abs)
     if (actual === null || actual !== expected) return false
   }
   return true
@@ -98,7 +113,11 @@ export function verifySkinIntegrity(
       for (const [rel, expected] of Object.entries(hashes)) {
         if (typeof expected !== 'string') continue
         totalFilesChecked++
-        const abs = join(dir, ...rel.split('/'))
+        const abs = resolveSafeProvenancePath(dir, rel)
+        if (abs === null) {
+          mismatches.push(rel)
+          continue
+        }
         const actual = sha256Hex(abs)
         if (actual === null) {
           missing.push(rel)

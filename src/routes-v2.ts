@@ -1,5 +1,5 @@
 
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, createReadStream, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, join } from 'node:path'
 
@@ -172,7 +172,63 @@ function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
   })
 }
 
-function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalogEntry, relPath: string): void {
+function readSliceSync(abs: string, start: number, end: number): Buffer {
+  const length = end - start + 1
+  if (length <= 0) return Buffer.alloc(0)
+  const buf = Buffer.allocUnsafe(length)
+  const fd = openSync(abs, 'r')
+  try {
+    let offset = 0
+    while (offset < length) {
+      const read = readSync(fd, buf, offset, length - offset, start + offset)
+      if (read === 0) return buf.subarray(0, offset)
+      offset += read
+    }
+    return buf
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function sendFileRange(res: ServerResponse, abs: string, start: number, end: number): Promise<void> {
+  if (end < start) {
+    res.end()
+    return Promise.resolve()
+  }
+  const streamable = typeof (res as { write?: unknown }).write === 'function'
+    && typeof (res as { on?: unknown }).on === 'function'
+    && typeof (res as { once?: unknown }).once === 'function'
+    && typeof (res as { emit?: unknown }).emit === 'function'
+  if (!streamable) {
+    res.end(readSliceSync(abs, start, end))
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    const stream = createReadStream(abs, { start, end })
+    let settled = false
+    const done = (): void => {
+      if (settled) return
+      settled = true
+      res.off?.('close', onClose)
+      res.off?.('error', onClose)
+      resolve()
+    }
+    const onClose = (): void => {
+      if (!stream.destroyed) stream.destroy()
+      done()
+    }
+    stream.on('error', () => {
+      if (!res.writableEnded) res.destroy()
+      done()
+    })
+    stream.on('close', done)
+    res.on('close', onClose)
+    res.on('error', onClose)
+    stream.pipe(res)
+  })
+}
+
+async function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalogEntry, relPath: string): Promise<void> {
   const abs = resolveInsideSkin(entry, relPath)
   if (!abs) {
     writeJson(res, 404, { ok: false, error: 'asset-not-found' })
@@ -196,8 +252,7 @@ function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalo
     return
   }
   const mime = MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream'
-  const body = readFileSync(abs)
-  const size = body.length
+  const size = stat.size
   const headers = { 'content-type': mime, 'cache-control': 'no-cache', etag, 'accept-ranges': 'bytes' }
   const range = req.headers.range
   if (range !== undefined) {
@@ -215,11 +270,19 @@ function serveAsset(req: IncomingMessage, res: ServerResponse, entry: SkinCatalo
     }
     end = Math.min(end, size - 1)
     res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 })
-    res.end(body.subarray(start, end + 1))
+    if (req.method === 'HEAD') {
+      res.end()
+      return
+    }
+    await sendFileRange(res, abs, start, end)
     return
   }
   res.writeHead(200, { ...headers, 'content-length': size })
-  res.end(body)
+  if (req.method === 'HEAD') {
+    res.end()
+    return
+  }
+  await sendFileRange(res, abs, 0, size - 1)
 }
 
 export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): SkinCenterWebRoute[] {
@@ -423,7 +486,7 @@ export function makeSkinCenterV2Routes(deps: RoutesV2Deps = {}): SkinCenterWebRo
       return
     }
     if (sub.startsWith('assets/') || sub.startsWith('preview/')) {
-      serveAsset(req, res, entry, sub)
+      await serveAsset(req, res, entry, sub)
       return
     }
     writeJson(res, 404, { ok: false, error: 'unknown-skin-resource' })

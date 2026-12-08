@@ -154,7 +154,6 @@ function collectSource(spec: SourceSpec, catalog: SkinCatalog, claimed: Map<stri
     const existing = claimed.get(manifest.id)
     if (existing) {
       if (spec.origin === 'user' && existing.origin === 'builtin') {
-        catalog.skins = catalog.skins.filter((s) => s !== existing)
         const winnerWarnings = [...result.warnings, `shadows the built-in "${manifest.id}" skin`]
         const trust = marketHooksTrust(manifest, dir)
         if (trust.warning !== null) winnerWarnings.push(trust.warning)
@@ -166,7 +165,6 @@ function collectSource(spec: SourceSpec, catalog: SkinCatalog, claimed: Map<stri
           ...(trust.trusted ? { hooksTrusted: true } : {}),
         }
         claimed.set(manifest.id, winner)
-        catalog.skins.push(winner)
       } else {
         existing.warnings.push(`duplicate ${spec.origin} id "${manifest.id}" ignored from ${dir}`)
       }
@@ -181,7 +179,6 @@ function collectSource(spec: SourceSpec, catalog: SkinCatalog, claimed: Map<stri
     warnings.push(...contractWarnings.warnings)
     const entry: SkinCatalogEntry = { manifest, origin: spec.origin, dir, warnings, ...(trust.trusted ? { hooksTrusted: true } : {}) }
     claimed.set(manifest.id, entry)
-    catalog.skins.push(entry)
   }
 }
 
@@ -230,17 +227,24 @@ export function loadSkinCatalog(options: {
   const fingerprint = JSON.stringify([rootFingerprint(builtinDir), rootFingerprint(userDir)])
   const hit = cache.get(cacheKey)
   if (hit && hit.fingerprint === fingerprint) {
+    cache.delete(cacheKey)
+    cache.set(cacheKey, hit)
     return { ...hit.catalog, capturedAt: (options.now ?? Date.now)() }
   }
   const catalog: SkinCatalog = { skins: [], diagnostics: [], capturedAt: (options.now ?? Date.now)() }
   const claimed = new Map<string, SkinCatalogEntry>()
   collectSource({ origin: 'builtin', root: builtinDir }, catalog, claimed)
   collectSource({ origin: 'user', root: userDir }, catalog, claimed)
+  catalog.skins = [...claimed.values()]
   catalog.skins.sort((a, b) => (a.manifest.order ?? Number.MAX_SAFE_INTEGER)
     - (b.manifest.order ?? Number.MAX_SAFE_INTEGER)
     || a.manifest.id.localeCompare(b.manifest.id))
+  if (cache.has(cacheKey)) cache.delete(cacheKey)
+  else if (cache.size >= CATALOG_CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
   cache.set(cacheKey, { fingerprint, catalog })
-  if (cache.size > CATALOG_CACHE_MAX_ENTRIES) cache.clear()
   return catalog
 }
 
