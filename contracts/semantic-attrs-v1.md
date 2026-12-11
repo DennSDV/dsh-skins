@@ -71,7 +71,7 @@
 皮肤中心不写委托插件的任何属性，委托插件不写 `data-dsh-skin`，双方都无法把
 对方卡死。委托皮肤的选择会照常持久化、开机采纳与试穿还原；让路暂停的是
 视觉，不是插件的设置页与偏好。
-## part 组（97 行，含各 owner 行）
+## part 组（99 行，含各 owner 行）
 
 shell 区域（owner: shell）：
 
@@ -94,11 +94,13 @@ family / 插件区域：
 | `sidebar-entry` | shell（行盒）+ 注册插件（身份） | 插件经 `sidebar.panellist` 注册的侧栏面板行（任务看板 / ssh / 技能中心；官方 Plugins / Schedule 行不属此值）。行盒归 shell，兼容适配器按 `[class*="panelRow"]:has([data-dsh-panel-entry])` 补打——CSS-module 后缀 + 插件字形身份，同 `new-session` 手法；上游诉求见下文脆弱点 2 |
 | `header` | task-board | 看板头；`[data-dsh-taskboard-board] > header` |
 | `column` | task-board | 状态列；`section[data-status]` |
-| `card` | task-board | 任务卡；列内 `article[data-status]` 条目，`data-tone` 为最近执行结果（running / succeeded / failed / cancelled，无执行或归档时缺省），`data-compact` 标记紧凑密度 |
+| `card` | task-board | 任务卡；列内 `article[data-status]` 条目，`data-tone` 为最近执行结果（running / succeeded / failed / cancelled，无执行或归档时缺省），`data-compact` 标记紧凑密度；tasks-flow 看板的卡片另带 `data-type`（feature / task / bug / research / experiment / unknown）与 `data-isolation`（worktree，缺省表示未开启隔离） |
 | `card-open` | task-board | 铺满卡片的透明打开按钮（键盘与读屏入口）；`article[data-dsh-part="card"] > button[data-dsh-part="card-open"]` |
 | `card-title` / `card-kind` / `card-excerpt` / `card-time` / `card-run` | task-board | 卡片标题、标题类型徽章（`[Bug]:` 前缀）、描述摘要、按列选择的时间标签、最近执行结果与次数；均在 `[data-dsh-part="card"]` 内 |
 | `card-session` | task-board | 卡片上打开最近执行会话的快捷按钮 |
 | `card-group` / `card-group-toggle` | task-board | 已结算列的时间分组（`data-group` 为 today / week / earlier）与折叠开关 |
+| `card-type` | tasks-flow | 卡片上的类型徽章：五种类型共用同一枚徽章（图标 + 本地化词 + 自己的形状）；`[data-dsh-part="card-type"]`，`data-type` 为 feature / task / bug / research / experiment / unknown |
+| `card-isolation` | tasks-flow | 卡片上的隔离标记（分支图标，颜色中性，区别只在形状）；`[data-dsh-part="card-isolation"]`，`title` 给出隔离说明与最近一次合并结果 |
 | `density-toggle` | task-board | 列头的紧凑/完整卡片切换；`aria-pressed` 表示紧凑 |
 | `github-badge` | task-board-github | 卡片 meta 行内的 Issue 编号徽章；URL 为 http(s) 时是新标签打开的 `a`，否则为 `span` |
 | `detail` | task-board | 任务详情面板 |
@@ -194,7 +196,7 @@ shell 的 `[class*="panelGlyph"]` 内）。shell 目前不把 entry id 透传到
 不进 `data-dsh-plugin`：plugin 属性标记插件面板根，皮肤里已有
 `[data-dsh-plugin="ssh"] [class*="panel"]` 一类把根当作面板子树起点的规则，把字形也算进去会误伤。
 
-## plugin 组（16 个）
+## plugin 组（17 个）
 
 | data-dsh-plugin | owner | 锚定方式 |
 | --- | --- | --- |
@@ -214,6 +216,7 @@ shell 的 `[class*="panelGlyph"]` 内）。shell 目前不把 entry id 透传到
 | `liangshen` | dsh-liangshen | 首页输入框内的梁神模式拨杆；`[data-dsh-plugin="liangshen"][data-dsh-part="lever"]`，slot entry id `liangshen-lever` |
 | `browser-view` | dsh-browser-view | 右栏标签页类型 id `@linxin666/dsh-client-ui-browser-view`（`sidebar.right.pane.tab` 与 `.title` 的 key）；`[data-dsh-plugin="browser-view"]`（面板根 + 会话头触发器）；chip 内自有部分 `[data-dsh-part="tab-title"]` |
 | `plugin-manager` | dsh-plugin-manager | 官方「插件」页上本插件的两处注入：检查更新工具条根与内置插件分组根；`[data-dsh-plugin="plugin-manager"]` |
+| `tasks-flow` | dsh-tasks-flow | 任务看板根（`[data-dsh-tasks-flow-board]`）与面板根（`[data-dsh-tasks-flow-view]`）都带此属性；`[data-dsh-plugin="tasks-flow"]` |
 
 ## 已知脆弱点（上游主题缝 PR 诉求）
 
