@@ -18,8 +18,8 @@
   "order": 1,
   "version": "1.0.0",
   "license": "CC BY-NC-SA 4.0",
-  "sourceUrl": "https://github.com/zhu1090093659/dsh-web",
-  "noticeUrl": "https://github.com/zhu1090093659/dsh-web/blob/dev/packages/skins/skin-center/skins/porco-rosso/NOTICE",
+  "sourceUrl": "https://github.com/DennSDV/dsh-web",
+  "noticeUrl": "https://github.com/DennSDV/dsh-web/blob/dev/packages/skins/skin-center/skins/porco-rosso/NOTICE",
   "attribution": "角色与美术素材出自吉卜力工作室《红猪》(Porco Rosso)，版权归吉卜力所有；背景素材取自官方公开素材、作者不主张权利；皮肤工程代码按 CC BY-NC-SA 4.0 发布",
   "preview": {
     "light": "preview/light.jpg",

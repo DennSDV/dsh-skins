@@ -60,7 +60,7 @@
 | 部分 | 作者 / 权利人 |
 | --- | --- |
 | 立绘素材 —— `assets/miku-art-light.jpg`、`assets/miku-art.webp` | 涂山苏苏，为本皮肤原创绘制 |
-| 皮肤代码 —— `skin.json`、`skin.css`、`patches.css`、`hooks.mjs` | zhu1090093659 |
+| 皮肤代码 —— `skin.json`、`skin.css`、`patches.css`、`hooks.mjs` | DennSDV |
 | 角色 —— 「初音未来 / Hatsune Miku」 | © Crypton Future Media, INC. |
 
 角色依[ピアプロ・キャラクター・ライセンス（Piapro Character

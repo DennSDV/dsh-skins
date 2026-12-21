@@ -6,7 +6,7 @@
   "nameEn": "Claude",
   "author": "aklnaaw",
   "license": "MIT (skin stylesheets); SIL OFL 1.1 (bundled fonts)",
-  "licenseUrl": "https://github.com/zhu1090093659/dsh-skins/blob/main/skins/claude/LICENSE",
+  "licenseUrl": "https://github.com/DennSDV/dsh-skins/blob/main/skins/claude/LICENSE",
   "sourceUrl": "https://github.com/aklnaaw/dsh-claude-theme",
   "attribution": "aklnaaw — 样式原创（MIT）；内置 Newsreader / Inter / JetBrains Mono 为 SIL OFL 1.1，许可全文见目录内 LICENSE。致敬 claude.ai 视觉语言，与 Anthropic 无隶属关系。",
   "tagline": "暖米色画布 · 衬线正文 · 珊瑚强调色 —— claude.ai 观感的 DSH 复刻",

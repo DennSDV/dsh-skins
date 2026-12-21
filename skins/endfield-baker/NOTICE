@@ -12,7 +12,7 @@
 
 本皮肤是 Yuji6278 制作的《明日方舟：终末地》（Arknights: Endfield）BAKER 风格非官方、个人非营利同人界面工程。相关游戏知识产权归上海鹰角网络科技有限公司（Shanghai Hypergryph Network Technology Co., Ltd.）及相应权利人；本项目不代表官方，不与游戏厂商、源站或本仓库存在合作或背书关系。贡献者承担本贡献的版权与合规责任；如权利人提出有实证依据的异议，贡献者将核查并更正或移除相关内容。
 
-贡献者的制作包括 DSH 界面布局、配色、CSS 组合、交互状态及双端适配；这不意味着其中每项图片都是原创。仅贡献者有权许可的新增贡献适用本目录 LICENSE 的 CC BY-NC-SA 4.0；第三方图像、游戏知识产权及基底代码不因此被重新许可。基底 blue-fantasy 按既有署名归 powerdog996 / DreamSkin 社区，保留其原许可证要求。仓库根 LICENSE 标明 BSD-3-Clause、Copyright (c) 2026 zhu1090093659；本次所查基底目录未见独立许可证，有限本地历史不足以确认该根许可证对全部继承基底的适用范围，不另指定或推定 MIT/CC 许可。
+贡献者的制作包括 DSH 界面布局、配色、CSS 组合、交互状态及双端适配；这不意味着其中每项图片都是原创。仅贡献者有权许可的新增贡献适用本目录 LICENSE 的 CC BY-NC-SA 4.0；第三方图像、游戏知识产权及基底代码不因此被重新许可。基底 blue-fantasy 按既有署名归 powerdog996 / DreamSkin 社区，保留其原许可证要求。仓库根 LICENSE 标明 BSD-3-Clause、Copyright (c) 2026 DennSDV；本次所查基底目录未见独立许可证，有限本地历史不足以确认该根许可证对全部继承基底的适用范围，不另指定或推定 MIT/CC 许可。
 
 ### 共同来源、获取记录与权利范围
 
@@ -67,7 +67,7 @@ This skin is an unofficial, personal, non-profit fan interface project. Based on
 
 This is an unofficial, personal, non-profit fan interface project by Yuji6278 in the BAKER style of Arknights: Endfield (《明日方舟：终末地》). Related game intellectual property belongs to Shanghai Hypergryph Network Technology Co., Ltd. (上海鹰角网络科技有限公司) and the respective rights holders. This project does not represent the official game and has no affiliation, partnership or endorsement from the game company, source website or this repository. The contributor assumes copyright and compliance responsibility for this contribution and will investigate and correct or remove the relevant content if a rights holder raises an evidence-supported objection.
 
-The contributor's work includes DSH layout, palette, CSS composition, interaction states and web/desktop adaptation; this does not make every image original. CC BY-NC-SA 4.0 in this directory's LICENSE applies only to new contributions the contributor has the right to license. It does not relicense third-party images, game IP or inherited base code. The blue-fantasy base is credited in existing documentation to powerdog996 / the DreamSkin community and remains subject to its original license requirements. The repository root LICENSE states BSD-3-Clause, Copyright (c) 2026 zhu1090093659. No separate license was found in the inspected base directory, and the bounded local history does not establish that the root license covers all inherited base material; no MIT/CC license is assigned or presumed for it.
+The contributor's work includes DSH layout, palette, CSS composition, interaction states and web/desktop adaptation; this does not make every image original. CC BY-NC-SA 4.0 in this directory's LICENSE applies only to new contributions the contributor has the right to license. It does not relicense third-party images, game IP or inherited base code. The blue-fantasy base is credited in existing documentation to powerdog996 / the DreamSkin community and remains subject to its original license requirements. The repository root LICENSE states BSD-3-Clause, Copyright (c) 2026 DennSDV. No separate license was found in the inspected base directory, and the bounded local history does not establish that the root license covers all inherited base material; no MIT/CC license is assigned or presumed for it.
 
 ### Shared sources, acquisition records and rights scope
 

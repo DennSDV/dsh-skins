@@ -3,10 +3,10 @@
   "defaultRoute": {
     "label": "Default owner: repository maintenance, docs and anything unlisted",
     "reviewers": [
-      "zhu1090093659"
+      "DennSDV"
     ],
     "assignees": [
-      "zhu1090093659"
+      "DennSDV"
     ]
   },
   "routes": [
@@ -32,10 +32,10 @@
         "skins/**"
       ],
       "reviewers": [
-        "zhu1090093659"
+        "DennSDV"
       ],
       "assignees": [
-        "zhu1090093659"
+        "DennSDV"
       ]
     },
     {
@@ -48,10 +48,10 @@
         "scripts/**"
       ],
       "reviewers": [
-        "zhu1090093659"
+        "DennSDV"
       ],
       "assignees": [
-        "zhu1090093659"
+        "DennSDV"
       ]
     }
   ]

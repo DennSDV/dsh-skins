@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # 皮肤开发者（dsh-skins 皮肤集合）
 
-皮肤的开发与投稿都在本仓库（[dsh-skins](https://github.com/zhu1090093659/dsh-skins)）进行；dsh-web 把它作为子模块挂在 `satellites/dsh-skins`，并只以已发布 npm 包消费皮肤中心。一个皮肤就是 `skins/<id>/` 下的纯资产目录（没有 package.json，没有构建步骤）。本仓库同时承载皮肤中心插件本体（`src/` 与 `tests/`）。契约归本仓库所有，索引见 [contracts/README.md](../../../contracts/README.md)：清单 schema 见 [contracts/skin-manifest-v2.schema.json](../../../contracts/skin-manifest-v2.schema.json)，语义属性契约见 [contracts/semantic-attrs-v1.md](../../../contracts/semantic-attrs-v1.md)。目录构成、字段含义与投稿流程以本仓库的 [CONTRIBUTING.md](../../../CONTRIBUTING.md) 和 [README.md](../../../README.md) / [README.zh.md](../../../README.zh.md) 为准，本技能不重复。
+皮肤的开发与投稿都在本仓库（[dsh-skins](https://github.com/DennSDV/dsh-skins)）进行；dsh-web 把它作为子模块挂在 `satellites/dsh-skins`，并只以已发布 npm 包消费皮肤中心。一个皮肤就是 `skins/<id>/` 下的纯资产目录（没有 package.json，没有构建步骤）。本仓库同时承载皮肤中心插件本体（`src/` 与 `tests/`）。契约归本仓库所有，索引见 [contracts/README.md](../../../contracts/README.md)：清单 schema 见 [contracts/skin-manifest-v2.schema.json](../../../contracts/skin-manifest-v2.schema.json)，语义属性契约见 [contracts/semantic-attrs-v1.md](../../../contracts/semantic-attrs-v1.md)。目录构成、字段含义与投稿流程以本仓库的 [CONTRIBUTING.md](../../../CONTRIBUTING.md) 和 [README.md](../../../README.md) / [README.zh.md](../../../README.zh.md) 为准，本技能不重复。
 
 ## 1. 工作命令（在本仓库或其 dsh-web 子模块检出里执行）
 
@@ -35,7 +35,7 @@ dsh-web 的根 `package.json` 里没有任何名字含 skin 的脚本，皮肤�
 - 投稿政策：先跑 `node scripts/submission-policy.mjs --list`（源是 `.github/submission-policy.json`）。被屏蔽账号的 PR 不评审直接关闭；禁投作品、类别或标题/描述命中关键词的投稿在版权门禁被拒，与账号无关。
 - 版权与授权：每个美术资产都声明来源（skin.json 的 `license` / `licenseUrl` / `attribution`，或皮肤目录的 LICENSE / NOTICE）；画到的每个角色写明作品与权利人；出处不成立的素材不合并。皮肤自带双语 `README.md` + `README.zh.md`。
 - 证据门禁（CI 强制）：PR 描述内嵌亮/暗两张截图，并把同一对文件逐字节相同地提交为 `evidence/<skin-id>-light.<ext>` 与 `evidence/<skin-id>-dark.<ext>`；CI 下载描述引用的每张图，要求与该 PR 提交的 evidence 文件 sha256 一致——缺图、不一致或链接不可下载都会不评审直接关闭。用 `capture-previews` 的输出作为证据字节即可。
-- 进商店：PR 合并进本仓库后，还要在 dsh-web 移动 `satellites/dsh-skins` gitlink 并用 pinned 内容重建提交 `market/dist`；卫星仓三步流程（提交、推远程、移 gitlink）见 dsh-web 的 [CONTRIBUTING.md](https://github.com/zhu1090093659/dsh-web/blob/main/CONTRIBUTING.md)。
+- 进商店：PR 合并进本仓库后，还要在 dsh-web 移动 `satellites/dsh-skins` gitlink 并用 pinned 内容重建提交 `market/dist`；卫星仓三步流程（提交、推远程、移 gitlink）见 dsh-web 的 [CONTRIBUTING.md](https://github.com/DennSDV/dsh-web/blob/main/CONTRIBUTING.md)。
 
 ## 3. dsh-web 这一侧（消费者）
 

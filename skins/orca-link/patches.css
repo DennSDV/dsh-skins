@@ -323,7 +323,7 @@ body[data-dsh-skin-center] [class*="_button"] {
 /* The dock above seats a FIXED-SIZE panel in a fixed corner, so where the
    dialog lands has no relationship to the viewport it lands in: at 4K a
    760x680 box in the lower left is a fifth of the screen and reads as
-   dislocated (zhu1090093659/dsh-web#1792). The dock exists for exactly one
+   dislocated (DennSDV/dsh-web#1792). The dock exists for exactly one
    reason -- a centered dialog would land on the sidebar rail -- so it is kept
    for exactly as long as that is true, and dropped the moment there is room:
 

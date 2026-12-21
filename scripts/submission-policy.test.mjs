@@ -39,8 +39,8 @@ test('the blocked-contributor match ignores case and surrounding space', () => {
 })
 
 test('an unlisted contributor is allowed with exit code 0', () => {
-  assert.equal(findBlockedContributor(loadPolicy(), 'zhu1090093659'), null)
-  const result = run(['--login', 'zhu1090093659'])
+  assert.equal(findBlockedContributor(loadPolicy(), 'DennSDV'), null)
+  const result = run(['--login', 'DennSDV'])
   assert.equal(result.status, 0)
 })
 

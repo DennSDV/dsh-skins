@@ -19,8 +19,8 @@
   "order": 2,
   "version": "1.0.0",
   "license": "CC BY-NC-SA 4.0",
-  "sourceUrl": "https://github.com/zhu1090093659/dsh-web",
-  "noticeUrl": "https://github.com/zhu1090093659/dsh-web/blob/dev/packages/skins/skin-center/skins/last-exile/NOTICE",
+  "sourceUrl": "https://github.com/DennSDV/dsh-web",
+  "noticeUrl": "https://github.com/DennSDV/dsh-web/blob/dev/packages/skins/skin-center/skins/last-exile/NOTICE",
   "attribution": "角色与先锋艇设定出自 GONZO《最后流亡》(LAST EXILE)，版权归 GONZO / 村田莲尔所有；背景素材取自官方公开素材、作者不主张权利；皮肤工程代码按 CC BY-NC-SA 4.0 发布",
   "preview": {
     "light": "preview/light.jpg",

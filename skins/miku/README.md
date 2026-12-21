@@ -80,7 +80,7 @@ skin.
 | Part | Author / rights holder |
 | --- | --- |
 | Artwork — `assets/miku-art-light.jpg`, `assets/miku-art.webp` | 涂山苏苏, original artwork for this skin |
-| Skin code — `skin.json`, `skin.css`, `patches.css`, `hooks.mjs` | zhu1090093659 |
+| Skin code — `skin.json`, `skin.css`, `patches.css`, `hooks.mjs` | DennSDV |
 | Character — 「初音未来 / Hatsune Miku」 | © Crypton Future Media, INC. |
 
 The character is used under the [Piapro Character
