@@ -71,7 +71,7 @@
 皮肤中心不写委托插件的任何属性，委托插件不写 `data-dsh-skin`，双方都无法把
 对方卡死。委托皮肤的选择会照常持久化、开机采纳与试穿还原；让路暂停的是
 视觉，不是插件的设置页与偏好。
-## part 组（97 行，含各 owner 行）
+## part 组（135 行，含各 owner 行）
 
 shell 区域（owner: shell）：
 
@@ -92,22 +92,61 @@ family / 插件区域：
 | data-dsh-part | owner | 含义 / 锚定方式 |
 | --- | --- | --- |
 | `sidebar-entry` | shell（行盒）+ 注册插件（身份） | 插件经 `sidebar.panellist` 注册的侧栏面板行（任务看板 / ssh / 技能中心；官方 Plugins / Schedule 行不属此值）。行盒归 shell，兼容适配器按 `[class*="panelRow"]:has([data-dsh-panel-entry])` 补打——CSS-module 后缀 + 插件字形身份，同 `new-session` 手法；上游诉求见下文脆弱点 2 |
-| `header` | task-board | 看板头；`[data-dsh-taskboard-board] > header` |
-| `column` | task-board | 状态列；`section[data-status]` |
-| `card` | task-board | 任务卡；列内 `article[data-status]` 条目，`data-tone` 为最近执行结果（running / succeeded / failed / cancelled，无执行或归档时缺省），`data-compact` 标记紧凑密度 |
-| `card-open` | task-board | 铺满卡片的透明打开按钮（键盘与读屏入口）；`article[data-dsh-part="card"] > button[data-dsh-part="card-open"]` |
-| `card-title` / `card-kind` / `card-excerpt` / `card-time` / `card-run` | task-board | 卡片标题、标题类型徽章（`[Bug]:` 前缀）、描述摘要、按列选择的时间标签、最近执行结果与次数；均在 `[data-dsh-part="card"]` 内 |
-| `card-session` | task-board | 卡片上打开最近执行会话的快捷按钮 |
-| `card-group` / `card-group-toggle` | task-board | 已结算列的时间分组（`data-group` 为 today / week / earlier）与折叠开关 |
-| `density-toggle` | task-board | 列头的紧凑/完整卡片切换；`aria-pressed` 表示紧凑 |
-| `github-badge` | task-board-github | 卡片 meta 行内的 Issue 编号徽章；URL 为 http(s) 时是新标签打开的 `a`，否则为 `span` |
-| `detail` | task-board | 任务详情面板 |
-| `tag-filter` | task-board | 标签筛选条；`[data-dsh-taskboard-board] [data-dsh-part="tag-filter"]` |
-| `tag-chip` | task-board | 筛选条内的标签胶囊；`[data-dsh-part="tag-chip"]`，`data-tag-tone` 为 0-5 调色板槽 |
-| `tag-badge` | task-board | 卡片上的标签徽章；`[data-dsh-part="tag-badge"]`，`data-tag-tone` 同上 |
-| `project-filter` | task-board | 项目分区下拉；`[data-dsh-part="project-filter"]`，筛选项为工作区 id，空值为「全部项目」 |
-| `project-dialog` | task-board | 看板内新建项目表单；`[data-dsh-part="project-dialog"]`，含一个绝对路径输入与创建/取消按钮 |
-| `ai-parse` | task-board | 新建任务弹窗内的「粘贴内容 → AI 解析」区块；`[data-dsh-part="ai-parse"]`，含文本框、模型下拉与解析按钮 |
+| `header` | task-board（遗留） | 缓存旧构建的看板头：更名后的插件不再输出该 part（板头根元素无此值），仅旧皮肤规则（claude / miku / pink-sakura）还在引用，记录备查，新皮肤不得依赖 |
+| `detail` | task-board（遗留） | 旧版本的任务详情面板：现行详情不再有统一根 part，各区块以专属值逐个标记（见 tasks-flow 行） |
+| `github-badge` | task-board-github（遗留） | 卡片 meta 行内的 Issue 编号徽章；该插件已不在家族，值仅存于缓存构建与旧皮肤 |
+| `column` | tasks-flow | 状态列；板根 `[data-dsh-plugin="tasks-flow"][data-dsh-tasks-flow-board]` 内 `section[data-dsh-part="column"]`，`data-status` 为列状态；归档模式下唯一列同值 |
+| `columns-hidden` | tasks-flow | 全部列被隐藏时的占位块（提示行与「显示全部列」按钮） |
+| `column-picker` | tasks-flow | 板头「列」入口按钮；存在隐藏列时 `data-active="true"` 且 `aria-pressed` |
+| `column-picker-dialog` / `column-toggle` | tasks-flow | 列可见性模态（ColumnPickerModal）与其内逐列勾选按钮 |
+| `card` | tasks-flow | 任务卡；列内 `article[data-status]` 条目，`data-tone` 为最近执行结果（running / succeeded / failed / cancelled，无执行或归档时缺省），`data-compact` 标记紧凑密度 |
+| `card-open` | tasks-flow | 铺满卡片的透明打开按钮（键盘与读屏入口）；`article[data-dsh-part="card"] > button[data-dsh-part="card-open"]` |
+| `card-title` / `card-kind` / `card-excerpt` / `card-time` / `card-run` | tasks-flow | 卡片标题（含编号）、标题类型徽章（`[Bug]:` 前缀）、描述摘要、按列选择的时间标签、最近执行结果与次数；均在 `[data-dsh-part="card"]` 内 |
+| `card-session` | tasks-flow | 卡片上打开最近执行会话的快捷按钮 |
+| `card-group` / `card-group-toggle` | tasks-flow | 已结算列的时间分组（`data-group` 为 today / week / earlier）与折叠开关；running 列的来源分组块同值 |
+| `density-toggle` | tasks-flow | 列头的紧凑/完整卡片切换；`aria-pressed` 与 `data-active="true"` 表示紧凑 |
+| `card-type` | tasks-flow | 卡片种类徽章（CardTypeBadge）；`data-type` 为 `feature` / `task` / `bug` / `research` / `experiment` / `unknown`；详情种类行与相关卡片行同值 |
+| `card-label` | tasks-flow | 卡片 meta 行的次要提示徽章（悬停 `title` 说明其含义） |
+| `card-unread` | tasks-flow | 卡片未读角点（`aria-hidden`，看过即消） |
+| `card-isolation` | tasks-flow | 卡片的工作区隔离标记：分支图标加文字标签（紧凑态只剩图标），`title` 给出分支与合并状态 |
+| `subtask-count` | tasks-flow | 父卡片上的子任务汇总计数；`title` 给出 总数 / todo / done / running |
+| `tag-filter` | tasks-flow | 标签筛选条（板根内） |
+| `tag-chip` | tasks-flow | 筛选条内的标签胶囊；`data-tag-tone` 为 0-5 调色板槽 |
+| `tag-badge` | tasks-flow | 卡片与详情上的标签徽章；`data-tag-tone` 同上 |
+| `tag-manage` | tasks-flow | 筛选条内「管理标签」链接按钮（打开标签管理模态） |
+| `project-filter` | tasks-flow | 项目分区下拉；筛选项为工作区 id，空值为「全部项目」 |
+| `project-dialog` | tasks-flow | 看板内新建项目表单；含一个绝对路径输入与创建/取消按钮 |
+| `project-picker-dialog` / `project-toggle` | tasks-flow | 项目可见性选择模态（ProjectPickerModal）与其内逐项目勾选行 |
+| `ai-parse` | tasks-flow | 新建任务弹窗内的「粘贴内容 → AI 解析」区块；含文本框、模型下拉与解析按钮 |
+| `configuration` | tasks-flow | 板头配置入口按钮，与配置模态根（ConfigurationModal）同值 |
+| `archive-view` | tasks-flow | 板头「归档」模式切换按钮；归档态 `data-active="true"` 且 `aria-pressed` |
+| `type-band` / `type-divider` | tasks-flow | 列内的缺陷带（`data-type="bug"`）与卡种分隔线 |
+| `form-section` | tasks-flow | 表单与详情的可折叠区块（FoldSection 根）；`data-open="true"` 表示展开，`data-tone` 为色调；附件字段同值 |
+| `new-card-type` / `new-card-type-choice` | tasks-flow | 新建卡弹窗的卡片种类选择区块与其内逐种类选项按钮 |
+| `new-card-type-proposal` / `new-card-type-proposal-apply` | tasks-flow | 新建卡弹窗的 AI 种类建议行与其「应用」按钮 |
+| `new-card-priority` | tasks-flow | 新建卡弹窗的三档优先级下拉字段；`data-priority` 为当前值（空选为 `none`） |
+| `subtask-inherit` | tasks-flow | 子任务表单顶部的继承提示行（父卡编号与标题、子任务承袭的执行参数） |
+| `card-skills` / `skill-row` | tasks-flow | 卡片表单内的技能选择字段与其候选技能行（SkillPickerField） |
+| `expected-result` / `expected-result-required` | tasks-flow | 执行结果区顶部的「预期结果」块（RunResults），与卡片表单里的必填提示行（TaskForm） |
+| `result-file` | tasks-flow | 执行结果的文件行（RunResults）：`data-state` 为 `available` / `unavailable`（文件缺失或在工作区外为 unavailable），另有 `data-missing`；`data-openable="true"` 时整行在官方查看器打开该文件 |
+| `escalation-type` | tasks-flow | 问题升级模态里的问题类型选择组（`role="group"`） |
+| `card-gates` | tasks-flow | 详情中的测试/审阅门禁区块（模式选择与阶段操作） |
+| `subtasks` / `subtask-row` / `subtask-hint` | tasks-flow | 详情的子任务区块、其逐行与行内状态提示 |
+| `related` | tasks-flow | 详情的关联卡片区块 |
+| `merge-outcome` / `merge-status` / `merge-branch` / `merge-commit` | tasks-flow | 详情的合并结果区块与其状态 / 分支 / 提交字段 |
+| `test-report` | tasks-flow | 测试报告的可折叠区块根（FoldSection 传 part 覆盖默认值），内部字段用 `test-*` 值 |
+| `test-outcome` / `test-command` / `test-exit-code` / `test-duration` / `test-commit` / `test-attempt` / `test-accepted` / `test-output` | tasks-flow | 详情测试区块的字段：结论、命令、退出码、耗时、提交、尝试序号、人工验收标注、输出尾段 |
+| `test-checks` / `test-check-passed` / `test-check-failed` / `test-check-skipped` | tasks-flow | 测试报告内的门禁检查清单，与按检查状态展开的行（状态枚举 passed / failed / skipped） |
+| `test-actions` / `test-rework` / `test-accept` / `return-comment` / `return-to-work` | tasks-flow | 测试门禁动作行：退回重做工、直接验收按钮、返回批注字段与返回工作按钮 |
+| `card-phase` / `phase-waiting` | tasks-flow | 详情的卡片阶段区块与其等待说明行 |
+| `approve-phase` / `review-failed-actions` / `retry-review` / `approve-review` | tasks-flow | 阶段批准按钮，与审阅失败后的动作行及其重试、直接批准按钮 |
+| `review-report` / `review-live` / `review-state` / `review-actions` / `review-session` / `stop-review` / `review-history` | tasks-flow | 详情的审阅区块：根、实时尾随区、状态行、动作行、打开审阅会话、停止按钮与轮次历史 |
+| `card-comments` | tasks-flow | 详情内的卡片批注列表 |
+| `tags` / `inherited-tags` | tasks-flow | 详情的标签区块与其继承标签提示行 |
+| `freeze` / `handover` | tasks-flow | 详情的冻结快照区块与交接打包区块 |
+| `permission-gate` | tasks-flow | 详情右列的权限确认块（升权等待人工确认，含确认按钮） |
+| `session-window-pin` / `session-window-tools` / `session-window-body` | tasks-flow | 悬停会话窗：钉住按钮（`data-pinned` 为 `true` / `false`）、工具行滚动区与消息主体 |
+| `test-infra` / `test-infra-workspace` | tasks-flow | 测试基础设施设置列表（TestInfraSettings）与其内逐工作区行 |
 | `tab-bar` / `tab` | ssh | 页签条/页签；`[role="tablist"]` / `[role="tab"]` |
 | `host-table` / `host-row` | ssh | 主机表/行；`[data-dsh-ssh-view]` 内 table/tr |
 | `terminal` | ssh | xterm 终端；面板内 termContainer（.xterm 辅锚） |
@@ -188,17 +227,18 @@ shell 的 `[class*="panelGlyph"]` 内）。shell 目前不把 entry id 透传到
 
 | 属性 | owner | 取值 / 锚定方式 |
 | --- | --- | --- |
-| `data-dsh-panel-entry` | task-board / ssh / skill-explorer | 面板行字形的 `id`（与注册进 `sidebar.panellist` 的 entry id、`main` 槽的 key 同源），即 `task-board` / `ssh` / `skill-explorer`；行级选择器形如 `[data-dsh-part="sidebar-entry"]:has([data-dsh-panel-entry="ssh"])` |
+| `data-dsh-panel-entry` | tasks-flow / ssh / skill-explorer | 面板行字形的 `id`（与注册进 `sidebar.panellist` 的 entry id、`main` 槽的 key 同源），即 `tasks-flow` / `ssh` / `skill-explorer`；行级选择器形如 `[data-dsh-part="sidebar-entry"]:has([data-dsh-panel-entry="ssh"])`。task-board 更名后，旧缓存构建的字形仍输出 `task-board` 作该值 |
 
 该属性独立于 surface / part / plugin 三组（与 `data-dsh-usage-foot-card` 同类，见纪律节），
 不进 `data-dsh-plugin`：plugin 属性标记插件面板根，皮肤里已有
 `[data-dsh-plugin="ssh"] [class*="panel"]` 一类把根当作面板子树起点的规则，把字形也算进去会误伤。
 
-## plugin 组（16 个）
+## plugin 组（17 个）
 
 | data-dsh-plugin | owner | 锚定方式 |
 | --- | --- | --- |
-| `task-board` | dsh-task-board | `[data-dsh-taskboard-view]` / 面板行字形 `[data-dsh-panel-entry="task-board"]` / `sidebar.panellist` entry id |
+| `task-board` | dsh-task-board（已更名，遗留值） | 旧缓存构建的值：兼容适配器（`src/client/runtime/semantic-adapter.ts`）仍在锚点 `[data-dsh-taskboard-view]` / `[data-dsh-taskboard-board]` 上补打，面板行字形亦输出 `[data-dsh-panel-entry="task-board"]`；现有皮肤规则（claude / miku / pink-sakura）还在引用，新皮肤一律锚定 `tasks-flow` |
+| `tasks-flow` | dsh-tasks-flow | `task-board` 的更名后继（dsh-web 单仓提交 c79efe86c）。板根 `[data-dsh-plugin="tasks-flow"][data-dsh-tasks-flow-board]`、面板根 `[data-dsh-plugin="tasks-flow"][data-dsh-tasks-flow-view]`（组件自带，不靠适配器）、面板行字形 `[data-dsh-panel-entry="tasks-flow"]`（`TASKS_FLOW_PANEL_ID`） |
 | `ssh` | dsh-ssh | `[data-dsh-ssh-view]` / 面板行字形 `[data-dsh-panel-entry="ssh"]` |
 | `pet` | dsh-pet | `[data-dsh-pet-root]`；设置页 `[data-dsh-plugin="pet"]`（Web 扩展 keyed id `pet`，独立安装时为一级 settings.section id `pet`，只列内置与已安装宠物） |
 | `remote-web-ui` | dsh-remote-web-ui | slot entry id `remote-web-ui` |
